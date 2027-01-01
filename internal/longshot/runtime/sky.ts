@@ -8,7 +8,7 @@ import player from "longshot/player";
 import { day } from "./days.ts";
 
 type V3 = [number, number, number];
-/** `ring`: a flat model about the same middle, which goes out from it in waves. */
+/** `ring`: a model about the same middle whose front (+z) is kept to whoever looks: a shell round it, which swells from it in waves. */
 export interface SkyThing { map: string; file: string; at: V3; yaw: number; pitch: number; roll?: number; scale: number; ring?: string; every?: number; reach?: number; color?: string; shake?: number; nears?: number }
 
 const FAR = 2000, WAVES = 3;
@@ -46,10 +46,11 @@ class Hung {
     const eye = player.state()?.position, turn = eye ? { yaw: Math.atan2(eye.x - at.x, eye.z - at.z) * 180 / Math.PI, pitch: Math.atan2(eye.y - at.y, Math.hypot(eye.x - at.x, eye.z - at.z)) * 180 / Math.PI, roll: 0 } : null;
     this.#rings.forEach((r, i) => {
       if (turn) r.setRotation(turn);
-      const p = (c / every + i / WAVES) % 1, a = Math.sin(Math.min(1, p * 5) * Math.PI / 2) * (1 - p) * (1 - p);
+      // (a shell about it that swells and thins away: it starts on its skin, so it goes out as round as it is)
+      const p = (c / every + i / WAVES) % 1, a = Math.sin(Math.min(1, p * 4) * Math.PI / 2) * (1 - p) ** 1.6;
       r.moveTo(at);
-      r.setScale(size * (1 + ((t.reach ?? 1.9) - 1) * (1 - (1 - p) * (1 - p))));
-      r.setStyle({ color: ((t.color ?? "#ffffff").slice(0, 7) + hex(a * (.55 + .2 * d))) as `#${string}` });
+      r.setScale(size * (1 + ((t.reach ?? 1.4) - 1) * (1 - (1 - p) ** 1.7)));
+      r.setStyle({ color: ((t.color ?? "#ffffff").slice(0, 7) + hex(a * (.62 + .19 * d))) as `#${string}` });
     });
   }
   end(): void { if (this.#going) return; this.#going = true; this.#body?.release(); for (const r of this.#rings) r.release(); this.#rings = []; this.#body = null; }

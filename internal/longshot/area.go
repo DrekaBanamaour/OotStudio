@@ -136,6 +136,12 @@ func (c *compiler) placeOf(s *core.Scene, seat *mapSeat) error {
 		k string
 		v any
 	}{{"BancName/0", s.Map}, {"BancName/1", s.Map}, {"Location", locationFile(loc)}, {"LocationName", loc}, {"TextureName/0", pic}, {"TextureName/1", pic}}
+	if seat.At == 18 || seat.At == 7 { // (the game keeps it to itself where Link is in these two, as one is lost there)
+		set = append(set, struct {
+			k string
+			v any
+		}{"IsInvisibleMapIcon", false})
+	}
 	for _, x := range set {
 		c.menuOps = append(c.menuOps, js(map[string]any{"op": "set", "path": fmt.Sprintf("MapMenuParamArray/%d/%s", seat.At, x.k), "value": x.v}))
 	}

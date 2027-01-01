@@ -49,6 +49,9 @@ var gearTS []byte
 //go:embed runtime/live.ts
 var liveTS []byte
 
+//go:embed runtime/pass.ts
+var passTS []byte
+
 //go:embed runtime/sky.ts
 var skyTS []byte
 
@@ -1000,6 +1003,11 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 				}
 			}
 		}
+		c.files["src/pass.ts"] = []byte("// Made by OOT Studio: the project has no exits.\nexport const passing = (): boolean => false;\nexport const through = (..._: unknown[]): unknown => null;\nexport const pass = async (_: unknown, go: () => Promise<string | null>, ..._x: unknown[]): Promise<string | null> => go();\n")
+		if warps {
+			c.files["src/pass.ts"] = passTS
+			asks("state.read", "actors.read", "input.read", "input.write", "ui.hud")
+		}
 		if len(rt.Sky) > 0 {
 			c.files["src/sky.ts"] = skyTS
 			asks("gfx.world", "state.read")
@@ -1102,7 +1110,7 @@ func writeMod(dir string, files map[string][]byte) (changed bool, err error) {
 		return false, err
 	}
 	live := func(f string) bool {
-		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/days.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
+		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/pass.ts" || f == "src/days.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
 	}
 	err = filepath.WalkDir(dir, func(f string, d os.DirEntry, e error) error {
 		if e != nil || d.IsDir() {

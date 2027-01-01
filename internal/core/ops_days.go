@@ -6,7 +6,7 @@ import (
 )
 
 func init() {
-	op("sky_set", 0, "What hangs in the sky of an area of the project's own: models drawn by themselves over the world, which the game's sun does not light and which throw no shadow. A falling moon is one: ring goes out from it in waves, shake trembles it, nears makes it larger each of the three days (days_set). Gives the whole list; an empty one takes all down. Each model is a .glb whose colours are its own light (emissive), at most 2048 pixels a picture.", func(_ context.Context, c *Call, in struct {
+	op("sky_set", 0, "What hangs in the sky of an area of the project's own: models drawn by themselves over the world, which the game's sun does not light and which throw no shadow. A falling moon is one: ring, a shell about it, swells from it in waves, shake trembles it, nears makes it larger each of the three days (days_set). Gives the whole list; an empty one takes all down. Each model is a .glb whose colours are its own light (emissive), at most 2048 pixels a picture.", func(_ context.Context, c *Call, in struct {
 		sceneRef
 		Things []SkyThing `json:"things" req:"1" doc:"file and ring: a .glb on this PC to bring in, or one the project has (media/...). at in metres; yaw, pitch in degrees."`
 	}) (any, error) {

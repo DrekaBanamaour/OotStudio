@@ -1,7 +1,9 @@
 package core
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
@@ -655,9 +657,10 @@ func init() {
 		}
 		return map[string]any{"total": n, "files": f}, nil
 	})
-	op("data_read", read, "One of the game's BYML data files as JSON (paths ending .byml.zs or .bgyml). at picks a part by its path, as data_patch_add names one.", func(ctx context.Context, c *Call, in struct {
+	op("data_read", read, "One of the game's BYML data files as JSON (paths ending .byml.zs or .bgyml), or one of its events as lines (.bfevfl.zs). at picks a part by its path, as data_patch_add names one.", func(ctx context.Context, c *Call, in struct {
 		File string `json:"file" req:"1"`
 		At   string `json:"at" doc:"Such as Lighting/0/Color."`
+		Find string `json:"find" doc:"Of a list, only what has this text anywhere in it, each with its place in the list."`
 	}) (any, error) {
 		v, err := c.S.Engine.DataRead(ctx, in.File)
 		if err != nil {
@@ -665,6 +668,15 @@ func init() {
 		}
 		if v, err = walk(v, in.At); err != nil {
 			return nil, err
+		}
+		if l, ok := v.([]any); ok && in.Find != "" {
+			hits := []any{}
+			for i, x := range l {
+				if b, err := json.Marshal(x); err == nil && bytes.Contains(b, []byte(in.Find)) {
+					hits = append(hits, map[string]any{"n": i, "value": x})
+				}
+			}
+			v = hits
 		}
 		return map[string]any{"file": in.File, "at": in.At, "value": trim(v, 0)}, nil
 	})

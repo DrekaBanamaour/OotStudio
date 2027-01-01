@@ -63,6 +63,7 @@ export default () => { game.after(0.5, () => { glow("#ff4d00"); log.info("lights
 		if strings.Contains(x.name, "days") {
 			p.Days = &core.Days{Clock: true, Cards: true, Masks: []core.Mask{{Name: "Bunny Hood", Item: "Item_Mask_Bunny"}, {Name: "Stone Mask"}}, People: []core.Person{{Name: "Anju", Where: "Inn"}}}
 			sc[0].Zone = &core.Zone{Like: "HyruleField_Child", Reach: 100}
+			sc[0].Objects = append(sc[0].Objects, &core.Object{ID: "out", Name: "Out", Kind: "warp", Size: core.Vec3{6, 6, 2}, Scale: core.Vec3{1, 1, 1}, Position: core.Vec3{0, 199, -60}, Warp: &core.Warp{Map: "Field_Child"}})
 			sc[0].Sky = []*core.SkyThing{{Name: "Moon", File: "media/moon.glb", Ring: "media/moon.glb", At: core.Vec3{0, 900, 0}, Scale: 7, Nears: .1, Shake: .5}}
 			_ = os.MkdirAll(filepath.Join(pdir, "files", "media"), 0o755)
 			moon, err := os.ReadFile(os.Getenv("SKY_GLB")) // (one of ours that is not in the repository, if there is one)
@@ -115,13 +116,17 @@ export default { "lights": { fake: true, run: async (game, assert) => {
 		}
 		if x.name == "days" {
 			files["test/t.test.ts"] = []byte(`import type { Tests } from "longshot/testing";
-export default { "days": { fake: true, run: async (game, assert) => {
+export default { "days": { fake: true, timeout: 30000, run: async (game, assert) => {
   const map: string = MAP;
   game.enterMap(map, { age: "child" }).setPlayer({ life: 12, maxLife: 12, position: { x: 0, y: 200, z: 0 } }); await game.frames(200);
   const l = () => game.logs.map((x) => x.text).join("|") + game.faults.map((f) => f.message).join("|");
   assert.equal(game.faults.length, 0, l());
   for (let i = 0; i < 60 && !/hangs over|moon.glb:/.test(l()); i++) await game.frames(200); // (the model is read beside the game's own time)
   await game.frames(120);
+  assert.equal(game.faults.length, 0, l());
+  // (through an exit: on the way he was going, in the dark, and the controller given back when nothing comes of it)
+  game.setPlayer({ position: { x: 0, y: 200, z: -60 }, velocity: { x: 0, y: 0, z: -4 } }); await game.frames(12);
+  await game.frames(2400);
   assert.equal(game.faults.length, 0, l());
   assert.ok(/hangs over/.test(l()), "nothing hangs: " + l());
   assert.ok(!/studio: (the clock|the page|the day)/.test(l()), l());

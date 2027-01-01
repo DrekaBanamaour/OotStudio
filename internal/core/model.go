@@ -67,13 +67,13 @@ type Person struct {
 type SkyThing struct {
 	Name   string  `json:"name"`
 	File   string  `json:"file"`           // media/....glb
-	Ring   string  `json:"ring,omitempty"` // a flat model that goes out from it in waves
+	Ring   string  `json:"ring,omitempty"` // a shell about it that swells from it in waves, its front kept to whoever looks
 	At     Vec3    `json:"at"`
 	Yaw    float64 `json:"yaw"`
 	Pitch  float64 `json:"pitch"`
 	Scale  float64 `json:"scale"`
 	Every  float64 `json:"every,omitempty"` // seconds between waves, 4 when 0
-	Reach  float64 `json:"reach,omitempty"` // how many times its size a wave goes out to, 1.9 when 0
+	Reach  float64 `json:"reach,omitempty"` // how many times its size a wave goes out to, 1.4 when 0
 	Color  string  `json:"color,omitempty"` // of the waves
 	Shake  float64 `json:"shake,omitempty"` // metres
 	Nears  float64 `json:"nears,omitempty"` // how much larger it is each of the three days

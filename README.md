@@ -60,6 +60,12 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.5.0
+- **Link walks through an exit.** He goes on the way he was going while the picture darkens, the map changes behind the dark, and he walks in on the other side. (The game's own exits walk him to a marker of theirs; an area of the project's has none, and he turned back for one.)
+- **Changes can wait for the studio.** What Claude changes in a project while the studio is open, or too old for it, waits in the project's folder (incoming/) and is taken in as the project opens: one change, which can be undone, and what you changed meanwhile stays.
+- What swells from a thing in the sky (sky_set `ring`) is a shell about it, kept to whoever looks.
+- data_read reads the game's events too (.bfevfl.zs), and `find` picks out of a list.
+
 ## New in 1.4.0
 - **Far woods stand where they are put.** The game's far trees are counted in squares of 32 metres, not of 8 as its grass is: the studio laid them out four times too far and too high, in the sky.
 - **Land to look at.** A terrain with solid `none` is the country round an area: part of the same ground, as far as 2 km out, drawn coarser the farther it is, and it comes to meet the area's own edge. Link does not walk there and nothing grows on it by itself.

@@ -13,6 +13,7 @@ import { music, type AreaMusic } from "./music.ts";
 import { equip, type Gear } from "./gear.ts";
 import { sky, type SkyThing } from "./sky.ts";
 import { days, type Days } from "./days.ts";
+import { pass, passing, through } from "./pass.ts";
 
 type V3 = [number, number, number];
 interface Spawn { position: V3; yaw: number }
@@ -164,11 +165,12 @@ game.update.on(() => {
   const zone = studio.data.scenes.find((s) => s.low !== undefined && s.map === game.state().map);
   if (zone && !settling && studio.phase === "in scene") studio.scene = zone.id;
   if (zone?.spawn && p.position.y < (zone.low ?? 0)) { put(zone.spawn.position); return; }
+  if (passing()) { inside = warpAt(p.position)?.id ?? inside; return; }
   const w = warpAt(p.position);
   if (!w) inside = null;
   else if (inside !== w.id) {
     inside = w.id;
-    if (w.go || w.map) travel(w.map ?? "", w.go).then((why) => { if (why) log.warn(`studio: warp: ${why}`); }, (e) => log.warn(`studio: warp: ${e}`));
+    if (w.go || w.map) pass(through(w.yaw, p.position, w.position), () => travel(w.map ?? "", w.go), ready).then((why) => { if (why) log.warn(`studio: warp: ${why}`); }, (e) => log.warn(`studio: warp: ${e}`));
     else if (w.scene) void goScene(w.scene);
   }
 });

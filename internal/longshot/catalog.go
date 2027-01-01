@@ -387,6 +387,21 @@ func (a *Adapter) DataFiles(ctx context.Context, prefix, contains string, limit 
 
 // DataRead reads a BYML file as JSON.
 func (a *Adapter) DataRead(ctx context.Context, file string) (any, error) {
+	if strings.HasSuffix(file, ".bfevfl.zs") { // (an event, as lines)
+		got, bad := a.Extract(ctx, file)
+		if err := bad[file]; err != nil {
+			return nil, err
+		}
+		l, err := FlowText(got[file])
+		if err != nil {
+			return nil, core.Errf("engine_failed", "%s: %v", file, err)
+		}
+		out := make([]any, len(l))
+		for i := range l {
+			out[i] = l[i]
+		}
+		return out, nil
+	}
 	r, err := a.mod(ctx, a.profile, "asset", "json", file)
 	if err != nil {
 		return nil, err

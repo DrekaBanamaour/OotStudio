@@ -398,7 +398,11 @@ func (s *Studio) Open(by, folder string) error {
 		scenes = append(scenes, c)
 	}
 	sweepTerrain(dir)
-	return s.set(by, dir, p, scenes, false)
+	if err := s.set(by, dir, p, scenes, false); err != nil {
+		return err
+	}
+	s.TakeIncoming("studio")
+	return nil
 }
 
 func (s *Studio) set(by, dir string, p *Project, scenes []*Scene, save bool) error {
