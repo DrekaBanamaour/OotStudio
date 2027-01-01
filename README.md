@@ -1,0 +1,179 @@
+# OOT Studio
+
+A modding editor for the Ocarina of Time remake running on Longshot. **Early: read "State" before trusting it.**
+
+## State (31 December 2026)
+
+| Part | State |
+|---|---|
+| Reading Longshot's index of the game's files | Works on the real index: 186,583 files, 26,236,422,768 bytes |
+| Reading real actors, maps, models, textures and data files | **Works on the real game**: the connection test passed on 31 December 2026. Kokiri Forest: 4,197 objects of 482 kinds, 397 models, 1,328 textures |
+| Showing a real map in the editor | Works. Surfaces the game colours in some other way (blended with the terrain, water) have a plain tone, and `data/diagnostics` lists them |
+| Placing and changing the game's objects, building a mod | Longshot's `mod check` accepts generated mods; **not yet seen in the game** |
+| Making terrain: sculpting, painting, land forms, water, plants, importing and exporting heights | Works in the editor, and the ground, its painted textures and its trees are drawn in the game. **Its collision holds Link**: measured on 31 December 2026, he stood within 4 mm of the ground drawn |
+| Playtests and the live link | The game starts from the studio, answers it, and Link is taken to the spawn (seen on 31 December 2026). A project is allowed what it asks for in the studio's own playtest profile, never in yours |
+| The game's own foliage, terrain, fog, baked light, effects | Not read: a map looks emptier and flatter than in the game |
+| Animations, sounds | Listed by name only |
+| Replacing the game's own models and textures | Not written |
+| New areas of their own (zones) | **Seen in the game** (31 Dec 2026): a 16 x 16 m test area loaded as its own map, its floor solid, Link walking on it. Its doors and its map picture are not tried there yet |
+| Inventory and items of the project's own | In Longshot's own script engine over its fake game; **not yet seen in the game** |
+
+The box, stair and wall shapes and the starting materials are the studio's own, not the game's.
+Earlier pictures of a "FakeGrove" map were of made-up test data. None of it is in this folder.
+
+### Terrain, as it is
+
+- Up to 512 by 512 cells and 8 painted layers, in pieces of 32 cells. Its layers may wear the game's textures in a playtest; a mod to share needs materials of its own, and the export says so.
+- Terrain stands in one of the game's maps (high above it, as it is made), or in a zone, once the game loads those.
+- Water is the game's water surface to look at. Link does not swim in it.
+- The game's scenery, newly placed, has no collision of its own; planted trees get a solid trunk from the studio.
+- Collision is a mesh, the kind the game's own ground has, in a file the mod adds. In some places above Kokiri Forest the
+  game takes Link for out of bounds and sends him back: that is the forest's limit, not the ground's.
+
+## Where the game's data comes from
+
+    your .nup  <-  longshot_romfs.idx (names, sizes, places)  <-  Longshot.exe mod data | mod catalog | mod asset  <-  OOT Studio
+
+- `internal/longshot/tool.go` finds and runs Longshot.exe
+- `internal/longshot/romfs.go` reads the index
+- `internal/longshot/catalog.go` reads lists, maps, models, textures and data files
+- `connecttest.go` checks all of it and writes `data/connection/report.txt`
+
+The studio never writes to Longshot's folder or the game file. What it reads of the game goes in `data/`, stays on this
+PC, and must not be shared or put in a mod.
+
+## If Longshot says it closed unexpectedly
+
+On some PCs a library of the NVIDIA driver crashes while the game closes. Longshot then shows a window about it, and starts
+no game until you press Close there. The studio says so when that is what it waits for.
+
+How the program is built is in `docs/ARCHITECTURE.md`.
+
+## Licence
+
+`internal/phive` is a port of collision code from Longshot, which is under the GNU GPL, version 3 or later. OOT Studio as
+a whole is therefore under the GPL too, should you give it to others.
+
+## Building
+
+`build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one. `build.bat` builds it on Windows with the window of before.
+
+## New in 1.1.0
+- **A main menu**: continue, projects with their pictures, playtest, options and updates, over your own scene turning slowly. Click the OOT Studio name at the top left to come back to it.
+- **The studio updates itself.** It looks here on GitHub for a newer version, and one button fetches it, checks it, puts it in place and opens again with your project. It is always called "OOT Studio.exe" from now on; the version before is kept in data\previous.
+- Houses, roofs and painted wood have the game's own colours in the view.
+- Trees no longer show the flat card they turn into far away.
+- Models from Majora's Mask 3D keep the dark parts and eyes of their textures (the moon's).
+
+## New in 1.0.0
+- **The studio is a Windows program of its own.** Its window, panels and 3D view are drawn by the program itself with the graphics card; no browser and no page. Same layout, tabs, themes, projects and agent tools. It draws only when something changes, and things out of sight or too small to see are left out.
+- Edge is used for one thing: writing and reading the title screen's video (AV1). It runs out of sight while that is done, and closes by itself.
+- If the window cannot be opened (a graphics driver without OpenGL 3.3), the window of before opens in its place. `--web` opens it on purpose.
+- Libraries in it: Dear ImGui, ImGuizmo, cgltf, nlohmann json (MIT), GLFW (zlib), stb, miniaudio (public domain), libogg, libvorbis (BSD, Xiph.Org).
+
+## New in 0.7.0
+
+- **Swords, shields, tunics, masks and boots** of your own (Inventory tab, or `item_create` with `kind`): your own model, texture or colour, a picture, and powers while worn. Masks and boots always take the place of one of the game's, because the game lets Link wear no others.
+- **Lists of the game's names**: every box that takes a map, event, actor or item has a short list (▾) and the full list with search and groups (⤢). For tools: `event_list`.
+- **Themes**: Studio, Frutiger Aero, Aero Night, Abstract Tech.
+
+Checked with Longshot's own checker and script tests, not yet seen in the running game: the new equipment and its powers.
+
+## New in 0.8.0
+
+- **Cutscenes** (tab, or `cutscene_create`): camera keys on a timeline with a live preview, and cues for speech, titles, fades, shakes, sounds, Link and others moving, things vanishing and appearing.
+- **Events** (tab, or `event_create`): what sets them off (a trigger box, pressing A, beaten enemies, a flag, an item, a song), conditions, and steps in order.
+- **Title screen** (tab, or `title_update`): logo, background video (a filmed cutscene or any video), music, texts and pictures, one more menu line with a page.
+
+Checked with Longshot's own checker and its script runner over a made-up game. Not yet seen in the running game.
+
+## New in 0.9.0
+
+**Majora 3D** tab: places and models out of your own decrypted dump of Majora's Mask 3D (`.cci` or `.3ds`; looked for in Downloads and Documents, or named there).
+
+- *Places*: choose one (Clock Town's squares, Termina Field, temples, shops), look round it, and bring it in as an area of its own, or into the open scene. Its rooms come as models, one for each texture; its solid faces are the original's own, kept as separate pieces that show with Collision; Link starts at its first entrance and the others are arrivals for doors.
+- *Models*: characters, bosses, masks, items, things, in the pose they were made in, without animations. Sizes are a guess: set the height.
+- *In this project*: each texture, and what it wears: a remake texture with its relief, a picture of yours, or its own made sharper. Places are dressed in the closest remake textures when they come in, tinted to the old colours.
+- *Turn its ground into terrain*: the walkable ground becomes terrain to sculpt and paint; walls and ledges stay.
+- *Save as .glb for Blender*.
+
+It plays in your own playtests. A build to export or share is refused while a scene holds any of it: it is Nintendo's work, and stays on your PC. Seen so far: Longshot's own checker takes a build with South Clock Town in it. Not seen yet: the real game with one.
+Doors, people, water and what moves (the clock's face) are actors in Majora's Mask, not part of a place: they do not come with it.
+
+## New in 0.9.1
+
+- **Title music** plays as its own track while the title shows, over and over, and fades out when a file is started. The game's own title music, which the engine cannot replace (six channels), is kept still instead.
+
+## New in 0.9.3
+
+- **No logo**: with a see-through PNG as the title's logo, a playtest gets the title's layout with the game's logo taken out, where Longshot's own swap showed it once A was pressed. A mod to share still relies on that swap.
+
+## New in 0.9.4
+
+- **The logo's place** (Title screen tab): drag the logo on the picture, size it by its corner, or type its place, width and when it comes. *Put it in the video* makes the title's video again with it, in the studio's window; *See it in the game* does that first when it is needed. The scene is kept clean in the project, so the logo can be moved any time.
+- Old title videos are left out of builds.
+
+## New in 0.9.5
+
+- **Interface** (tab, or `ui_look_update`): the game's interface in other colours, its design kept, part by part: menus, messages, HUD, ocarina, maps. A part with no colour stays the game's. Hearts, magic, items, map marks and warnings keep theirs. Shipped as asset patches, which hold no file of the game.
+- The title screen's hidden logo goes the same way, so it works in a shared mod too.
+
+## New in 0.9.8
+
+- **Navi's glow** (Interface tab, or `ui_look_update`'s `navi`): her body, wings, halo, light and dust in any colour, with Tatl's gold and Tael's purple ready. The red she turns on a lock-on stays.
+
+## New in 0.9.9
+
+- **An area's name and map in the game**: an area of the project's own is a place to the game, by its name in the studio, on arrival, on the pause map and on a save file; the map the studio draws of it is on the pause map and the minimap.
+
+## New in 0.9.18
+
+- The window keeps up by itself: after every change it checks that it shows the newest, and a dropped link to the studio is
+  made anew. Before, an edit could be saved and the window go on showing the old state.
+- Pictures painted over the game's textures show in the viewport. What has no shape to show, such as fog, has a small mark
+  however large it is made.
+
+## New in 0.9.17
+
+- **Music tab.** Add an mp3, ogg, wav, flac or m4a, cut it on its waveform, set where its loop starts and ends, or have the loop found. Give it to an area, with the game's own morning tune first at dawn if you like.
+- **Areas are lit like the game's own.** Scenery of the game's that stood pitch black in an area of your own now gets its light from the sky.
+- **Undergrowth, small stones and far woods.** A terrain layer can grow flowers, ferns and shrubs beside its grass, and carry small stones. Far woods are the game's own.
+- **Materials over the game's textures.** A picture of yours with see-through parts can be painted over one of the game's textures, keeping its relief.
+- New in the MCP server: `music_list`, `music_add`, `music_update`, `music_delete`, `scene_music`, `zone_woods`, and `plants`, `plantsDense`, `stones` and `stonesDense` in `terrain_layer`.
+
+## New in 0.9.16
+
+- Grass stands on the ground: it was planted one cell (8 m) too high and to the side. Its places are now measured
+  against the things that lie on the ground of the game's own Hyrule Field.
+
+## New in 0.9.15
+
+- **Real grass**: a terrain layer can grow the game's own grass (Terrain, a layer's Grass and Grass length), in an area of
+  your own: green, fresh, half-withered, withered, icy, desert, mountain. Written in the game's own format.
+- **Shapes wear the game's textures**: a material can take one by name (`material_create` texture). For playtests: a mod
+  made to share is refused with one, like a terrain's layers.
+- Cliffs of a terrain no longer smear: steep ground takes its picture from the side.
+- `terrain_import` takes paint too, a greyscale picture for each layer.
+- An area's loose solids near each other count as one thing to the game, so a wood costs half as much.
+
+## New in 0.9.14
+
+- **Minimaps show in playtests**: the game shows none anywhere until the Kokiri Forest was visited, which a playtest that
+  starts elsewhere never does. The mod marks it visited once Link is in the game (in the playtest's save).
+- An area is on the game's own list of visited places, which its map goes by.
+
+## New in 0.9.13
+
+- An area's map pictures are written in the game's own format and size (ASTC), a quarter of what they were.
+
+## New in 0.9.12
+
+- **The map of an area of your own** (pause map and minimap): the game's map screen knows exactly thirty places and looks
+  at no more, so an area's map now takes the place of one of them, in your mod only. The first area takes the Haunted
+  Wasteland's (child Link never goes there), the second Gerudo's Fortress; from the third on the build says whose it is.
+- (0.9.11 was a test build.)
+
+## New in 0.9.10
+
+- **Navi's halo and dust** take her colour too. Their colours are numbers in her effects' own shaders, which the patch changes; the copies among the effects' settings, changed before, are read for her light alone.
+- An area's name and map are shown: the game keeps both as "???" until its flag for the place is set, which an area of the project's own now has.

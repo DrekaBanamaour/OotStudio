@@ -1,0 +1,40 @@
+# Builds the Windows program on every push to main, and publishes it when main.go names a version not published yet.
+# The studio finds it there and updates itself.
+name: release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Libraries kept from the last build
+        uses: actions/cache@v4
+        with:
+          path: native/build/windows/libdeps.a
+          key: deps-${{ hashFiles('native/third_party/**', 'native/cfg/**', 'native/libs.sh') }}
+      - run: sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64-posix
+      - run: cd web && npm ci
+      - run: sh build.sh
+      - run: go vet ./internal/update && go test ./internal/update ./internal/geom ./internal/n3ds ./internal/server ./internal/core
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^const version = "\(.*\)"$/\1/p' main.go)
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v is published already"; exit 0; fi
+          cp "OOT Studio.exe" OOT-Studio.exe && gzip -9 -k OOT-Studio.exe
+          awk -v h="## New in $v" '$0==h{on=1;next} /^## /{on=0} on' README.md | sed 's/\*\*//g' > notes.md
+          gh release create "v$v" OOT-Studio.exe.gz OOT-Studio.exe --title "OOT Studio $v" --notes-file notes.md --target "$GITHUB_SHA"

@@ -1,0 +1,48 @@
+// Made by OOT Studio: declares what the project adds, from data/content.json, as the game starts.
+import content from "longshot/content";
+import files from "longshot/files";
+
+interface Prop { id: string; mesh: string; textures: { basecolor: string; normal?: string; roughness?: string; metallic?: string };
+  collision: "box" | "none"; material?: string }
+interface Place { id: string; map: string; age: "child" | "adult"; layer: "dynamic" | "static"; actor?: string; prop?: string;
+  position: [number, number, number]; rotation: [number, number, number]; scale?: [number, number, number];
+  params?: { [key: string]: never }; createRange?: number }
+interface Solids { id: string; from: string; mesh?: { file: string; shape: string }; remove?: string[]; components: { [ref: string]: { [path: string]: never } } }
+interface Data { props: Prop[]; solids?: Solids[]; places: Place[]; aliases?: { from: string; to: string }[]; talks?: { event: string; label: string; text: string }[]; music?: { replace: string; file: string } | null; items?: Gear[]; notes?: { file: string; label: string; text: string }[] }
+interface Gear { model?: { id: string }; item?: { id: string }; change?: { actor: string }; texts?: [string, string][] }
+
+const data = JSON.parse(files.textSync("data/content.json")) as Data;
+const names = new Map<string, string>();
+// (items of the project's own)
+for (const g of data.items ?? []) {
+  const model = g.model && { model: content.model(g.model as unknown as Parameters<typeof content.model>[0]) };
+  if (g.item) content.item({ ...g.item, ...model } as unknown as Parameters<typeof content.item>[0]);
+  // (one that takes the place of the game's: that one is changed, and every word about it)
+  else if (g.change) content.changeActor({ ...g.change, ...model } as Parameters<typeof content.changeActor>[0]);
+  for (const [label, text] of g.texts ?? []) content.text({ file: "ActorMsg/PouchContent.msbt", label, text });
+}
+for (const p of data.props)
+  names.set(p.id, content.prop(p as Parameters<typeof content.prop>[0]));
+// (sloped ground: the game's own convex solids in a plain object's physics)
+for (const s of data.solids ?? [])
+  names.set(s.id, content.actor(s as Parameters<typeof content.actor>[0]));
+for (const { prop, actor, ...rest } of data.places) {
+  const name = prop === undefined ? actor : names.get(prop);
+  if (name === undefined) throw new Error(`placement ${rest.id} names no actor`);
+  content.place({ ...rest, actor: name });
+}
+// (files one of the game's small maps lends an area of the project's own, copied on the player's PC)
+for (const a of data.aliases ?? []) content.alias(a);
+// (a sound of the project's in place of one of the game's streams)
+if (data.music) content.sound(data.music);
+// (the names of the project's own areas, as the map, the arrival and a save file show them)
+for (const n of data.notes ?? []) content.text(n);
+// (texts in the game's own window: each an event made of one of the game's, that says it)
+if (data.talks?.length) {
+  const file = content.messages({ file: "EventFlowMsg/Talks.msbt", labels: Object.fromEntries(data.talks.map((t) => [t.label, t.text])) }).replace(/\.msbt$/, "");
+  for (const t of data.talks) content.patch({ target: `Event/EventFlow/${t.event}.bfevfl.zs`, from: "Event/EventFlow/Dm_SY_BancChangeGo.bfevfl.zs", description: "OOT Studio: a text in the game's own window", flow: [
+    { op: "action", id: "Say", actor: "SystemTextNPC", action: "EventTalk", params: { IsWaitEnd: true, EndDialogOption: 0, ASName: "", IsAnimeDriven: false, IsPlayASAllSlot: false, ChoiceDefaultNo: 0, ChoiceCancelNo: 0, IsNotBecomeSpeaker: false,
+      ChangeMstxtForActor: false, IsAnonymous: false, NotPlayLipSyncAnim: false, IsNotOpenIfSkipedMostRecent: false, ChoiceLabel1: 1, ChoiceLabel2: 2, ChoiceLabel3: 3, ChoiceLabel4: 4, ChoiceNumber: 0, IsOverrideStyle: true, IsCloseDialog: true,
+      MessageId: `${file}:${t.label}`, OverrideStyle: 3, MaintainPerformanceState: 0 } },
+    { op: "entry", id: "Begin", entry: "EntryPoint0", to: "Say" }] });
+}

@@ -1,0 +1,202 @@
+package longshot
+
+import (
+	"context"
+	"image"
+	"image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"ootstudio/internal/core"
+	"ootstudio/internal/geom"
+)
+
+const myScript = `import game from "longshot/game";
+import camera from "longshot/camera";
+import navi from "longshot/navi";
+import log from "longshot/log";
+
+export default function start() {
+  log.info("my script started");
+  game.mapLoaded.on(() => { camera.setFovScale(1.1); navi.lines(); log.info("landed"); });
+}
+`
+
+// theReal is the adapter over the player's own Longshot program: LONGSHOT_EXE names one (docs/ARCHITECTURE.md).
+func theReal(t *testing.T) *Adapter {
+	exe := os.Getenv("LONGSHOT_EXE")
+	if exe == "" {
+		t.Skip("no LONGSHOT_EXE")
+	}
+	return &Adapter{data: t.TempDir(), exe: exe, version: "x", profile: os.Getenv("LONGSHOT_PROFILE"), mapCache: map[string]*core.MapData{}}
+}
+
+// TestLongshotTakesOurBuilds has Longshot's own checker read playtest and release builds with songs, scripts and full
+// access, and its own test run start them over a fake game.
+func TestLongshotTakesOurBuilds(t *testing.T) {
+	a := theReal(t)
+	for _, x := range []struct {
+		name                         string
+		songs, scripts, release, all bool
+	}{{"plain", false, false, false, false}, {"songs", true, false, false, false}, {"scripts", false, true, false, false}, {"all", true, true, false, true},
+		{"release scripts", false, true, true, false}, {"items", false, false, false, false}, {"release items", false, false, true, false}, {"release", false, false, true, false}, {"release songs", true, false, true, false}} {
+		p, sc, maps := sample()
+		if x.songs {
+			p.Songs = []*core.Song{{ID: "s", Name: "S", Notes: []string{"a", "up", "a"}, Effect: core.SongEffect{Kind: "heal"}}}
+			if x.name == "songs" {
+				p.Scripts = []*core.Script{{ID: "look", Name: "Look", Enabled: true, Source: `import game from "longshot/game";
+import log from "longshot/log";
+import { glow, lights } from "../songs.ts";
+export default () => { game.after(0.5, () => { glow("#ff4d00"); log.info("lights " + lights()); }); game.after(12, () => log.info("lights after " + lights())); };
+`}}
+			}
+		}
+		if x.scripts {
+			p.Scripts = []*core.Script{{ID: "bad", Name: "Bad", Enabled: true, Source: "export default () => { throw new Error(\"boom\"); };\n"},
+				{ID: "mine", Name: "Mine", Enabled: true, Source: myScript}, {ID: "off", Name: "Off", Source: "syntax error ("}}
+		}
+		pdir := t.TempDir()
+		if strings.Contains(x.name, "items") {
+			im := image.NewNRGBA(image.Rect(0, 0, 64, 64))
+			f, _ := os.Create(filepath.Join(pdir, "i.png"))
+			_ = png.Encode(f, im)
+			f.Close()
+			n := 7
+			sc[0].Spawn = core.Spawn{}
+			p.Items = []*core.Item{{ID: "Lantern", Name: "Lantern", Description: "It glows.", From: "Item_Boomerang", Icon: "i.png", OwnSlot: true}, {ID: "Wand", Name: "Wand", From: "Item_DinFire"}}
+			mesh := geom.Bounds(geom.V3{0.1, 1, 0.1})
+			_ = os.WriteFile(filepath.Join(pdir, "m.lsmesh"), mesh.Encode(), 0o644)
+			p.Meshes = []*core.MeshAsset{{ID: "blade", Name: "Blade", File: "m.lsmesh", Texture: "i.png"}}
+			p.Items = append(p.Items, &core.Item{ID: "FlameSword", Name: "Flame Sword", Kind: "sword", From: "Weapon_Sword_Kokiri", Mesh: "blade", Fit: &core.Fit{Scale: core.Vec3{1, 1, 1}, Rotation: core.Vec3{90, 0, 0}}, Powers: &core.Powers{Attack: 3}},
+				&core.Item{ID: "RedTunic", Name: "Red Tunic", Kind: "tunic", From: "Armor_Adult_Goron", Color: "#aa2211", Powers: &core.Powers{Defence: 2, Regen: 60}},
+				&core.Item{ID: "FoxMask", Name: "Fox Mask", Kind: "mask", From: "Armor_Child_Mask_Skull", Replaces: true, Mesh: "blade", Icon: "i.png", Powers: &core.Powers{Speed: 1.5}})
+			p.Inventory = core.Inventory{Items: map[string]int{"Item_Ocarina_Time": 1, "my:Lantern": 1, "Item_DekuNut": 0}, MaxLife: 40, Rupees: &n}
+		}
+		ask := nothing
+		ask.worn = func(n string) (*wornLook, error) {
+			return &wornLook{Model: n + "." + n, Shapes: []shape{{"Body__Mt_Body_" + n, "Mt_Body_" + n, 900}, {"Grip__Mt_Grip", "Mt_Grip", 20}}, Textures: map[string]bool{"Mt_Body_" + n + "_Alb": true, "Mt_Body_" + n + "_Nrm": true}}, nil
+		}
+		ask.slots = func() (map[string]string, error) {
+			return map[string]string{"Item_Boomerang": "ItemArray", "Item_DinFire": "ItemArray", "Weapon_Sword_Kokiri": "EquipmentArray", "Armor_Adult_Goron": "EquipmentArray"}, nil
+		}
+		files, rep := compile(p, sc, pdir, maps, "attic", x.release, ask)
+		if tool := os.Getenv("CONTENT_ORACLE"); tool != "" && files["data/content.json"] != nil { // (Longshot's own reader of what a mod declares)
+			f := filepath.Join(pdir, "content.json")
+			_ = os.WriteFile(f, files["data/content.json"], 0o644)
+			if o, err := exec.Command(tool, f).CombinedOutput(); err != nil {
+				t.Errorf("%s: %s", x.name, o)
+			} else {
+				t.Logf("%s: declared: %s", x.name, o)
+			}
+		}
+		if x.name == "songs" {
+			files["test/t.test.ts"] = []byte(`import type { Tests } from "longshot/testing";
+export default { "lights": { fake: true, run: async (game, assert) => {
+  game.enterMap("f").setPlayer({ life: 12, maxLife: 12, position: { x: 0, y: 0, z: 0 } }); await game.frames(5);
+  await game.frames(1500); const b = game.faults.map((f) => f.message).join("|") + game.logs.map((l) => l.text).join("|");
+  assert.match(b, /lights 56/, b); assert.match(b, /lights after 0/, b); assert.equal(game.faults.length, 0, b);
+} } } satisfies Tests;
+`)
+		}
+		if x.name == "items" {
+			files["test/t.test.ts"] = []byte(`import type { Tests } from "longshot/testing";
+export default { "gives": { fake: true, run: async (game, assert) => {
+  game.setHeld("Item_DekuNut", 5); try { game.allowRay((from) => ({ position: { x: from.x, y: from.y - 1, z: from.z }, normal: { x: 0, y: 1, z: 0 } })); } catch {}
+  await game.frames(5); game.enterMap("Field_Child", { age: "child" }).setPlayer({ life: 12, maxLife: 12, rupees: 0, position: { x: 0, y: 200, z: 0 } }); await game.frames(1500);
+  const l = game.logs.map((x) => x.text).join("|") + game.faults.map((f) => f.message).join("|");
+  assert.match(l, /inventory: .*Item_Ocarina_Time.*giving 1/, l); assert.match(l, /my:Lantern/, l); assert.match(l, /took 5/, l);
+  game.setHeld("Armor_Child_Mask_Skull", 1); await game.frames(5); game.setEquipment("accessory", "Armor_Child_Mask_Skull"); await game.frames(20); game.setEquipment("accessory", null); await game.frames(20);
+  const g = game.logs.map((x) => x.text).join("|") + game.faults.map((f) => f.message).join("|");
+  assert.match(g, /Mask_Skull is on.*Mask_Skull is off/, g); assert.equal(game.faults.length, 0, g);
+} } } satisfies Tests;
+`)
+		}
+		if x.all {
+			grant(files, liveAsk)
+		}
+		if x.scripts && !x.release {
+			files["test/t.test.ts"] = []byte(`import type { Tests } from "longshot/testing";
+export default { "starts": { fake: true, run: async (game, assert) => {
+  game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 }); await game.frames(30); game.enterMap("other-field"); await game.frames(30);
+  const l = game.logs.map((x) => x.text).join("|");
+  assert.match(l, /my script started/); assert.match(l, /script bad: Error: boom/); assert.match(l, /landed/);
+  assert.equal(game.faults.map((f) => f.message).join("|"), "");
+} } } satisfies Tests;
+`)
+		}
+		dir := filepath.Join(t.TempDir(), "mod")
+		rep, err := a.checked(context.Background(), files, rep, dir)
+		if err != nil || !rep.OK {
+			t.Errorf("%s: %v %+v", x.name, err, rep)
+			continue
+		}
+		for _, q := range rep.Problems {
+			if q.Severity == "error" {
+				t.Errorf("%s: %s", x.name, q.Message)
+			}
+		}
+		if x.scripts && !slices.Contains(rep.Permissions, "camera.write") {
+			t.Errorf("%s: %v", x.name, rep.Permissions)
+		}
+		if err := allow(map[string]any{}, p.ID, files["mod.toml"]); err != nil {
+			t.Errorf("%s: a playtest is refused: %v", x.name, err)
+		}
+		t.Logf("%s: %v", x.name, rep.Permissions)
+		if files["test/t.test.ts"] != nil {
+			c := exec.Command("wine", a.exe, "--profile", arg(a.profile), "mod", "test", arg(dir))
+			c.Dir = filepath.Dir(a.exe)
+			o, err := c.CombinedOutput()
+			if err != nil || !strings.Contains(string(o), "1 passed, 0 failed") {
+				t.Errorf("%s: %v\n%s", x.name, err, o)
+			}
+		}
+	}
+}
+
+// TestRunModule: pieces of code are made modules Longshot compiles.
+func TestRunModule(t *testing.T) {
+	codes := map[string]string{"one": "1 + 1", "life": "player.state()?.life", "body": "const p = player.state();\nif (!p) return null;\nreturn { life: p.life, map: game.state().map };",
+		"wait": "await new Promise<void>((r) => { game.after(1, () => r()); });\nreturn actors.list().length", "whole": "import game from \"longshot/game\";\nexport default game.state().mode;", "no": "log.info(\"x\");"}
+	files := map[string][]byte{"mod.toml": []byte("id = \"oot-studio/run\"\nname = \"Run\"\nversion = \"0.1.0\"\napi = \"0.1\"\nruntime = \"js\"\nentry = \"src/main.ts\"\nmultiplayer = \"all\"\npermissions = [\"state.read\",\"actors.read\"]\n\n[game]\nbuilds = [\"*\"]\n")}
+	all := ""
+	for n, c := range codes {
+		m := runModule(c)
+		files["src/"+n+".ts"] = []byte(m)
+		all += "import " + n + "_ from \"./" + n + ".ts\";\nlog.info(\"" + n + "=\" + JSON.stringify(" + n + "_));\n"
+	}
+	files["src/main.ts"] = []byte("import log from \"longshot/log\";\n" + all)
+	files["test/t.test.ts"] = []byte("import type { Tests } from \"longshot/testing\";\nexport default { \"runs\": { fake: true, run: async (game, assert) => { game.enterMap(\"f\").setPlayer({ life: 12, maxLife: 12 }); await game.frames(120); const l = game.logs.map((x) => x.text).join(\"|\") + game.faults.map((f) => f.message).join(\"|\"); assert.match(l, /one=2/, l); } } } satisfies Tests;\n")
+	a := theReal(t)
+	dir := filepath.Join(t.TempDir(), "mod")
+	rep, err := a.checked(context.Background(), files, &core.BuildReport{OK: true}, dir)
+	if err != nil || !rep.OK {
+		t.Fatalf("%v %+v", err, rep)
+	}
+	c := exec.Command("wine", a.exe, "--profile", arg(a.profile), "mod", "test", arg(dir), "--echo")
+	c.Dir = filepath.Dir(a.exe)
+	o, err := c.CombinedOutput()
+	t.Logf("%v\n%s", err, o)
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+func TestAPISearch(t *testing.T) {
+	a := theReal(t)
+	for _, q := range []string{"damage", "PlayerState", "flags set", "minimap marker", "playEvent", "spawn"} {
+		v, err := a.APISearch(context.Background(), q, 4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := v.(map[string]any)
+		l := []string{}
+		for _, e := range m["entries"].([]apiEntry) {
+			l = append(l, e.Module+" "+e.Name+" ["+e.Permission+"] "+cut(strings.ReplaceAll(e.Signature, "\n", " "), 90))
+		}
+		t.Logf("%s: %v\n  %s", q, m["total"], strings.Join(l, "\n  "))
+	}
+}
