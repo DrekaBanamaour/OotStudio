@@ -51,7 +51,11 @@ var passable = regexp.MustCompile(`(?i)leaf|leaves|branch|billboard|shadow|water
 var wooden = regexp.MustCompile(`Tree|Stump|Wood_`)
 
 // solidMost is how many triangles one object's collision has at the most: a detailed model is made plainer.
-const solidMost = 3000
+const (
+	solidMost   = 2000
+	sceneryMost = 600 // one of the game's, of which a map has hundreds
+	trunk       = 6.0 // metres of a tree's trunk, from its foot
+)
 
 // readScenery reads a model of the catalog.
 func readScenery(file string) (*scenery, error) {
@@ -165,7 +169,17 @@ func readScenery(file string) (*scenery, error) {
 		}
 	}
 	if len(solid.I) > 0 {
-		s.Solid = solid.Simple(solidMost)
+		if len(solid.I) < len(all.I) && wooden.MatchString(filepath.Base(file)) { // (a tree: no one gets up among its branches)
+			lo, _ := solid.Box()
+			low := solid.I[:0]
+			for i := 0; i+2 < len(solid.I); i += 3 {
+				if min(solid.V[solid.I[i]].P[1], solid.V[solid.I[i+1]].P[1], solid.V[solid.I[i+2]].P[1]) < lo[1]+trunk {
+					low = append(low, solid.I[i:i+3]...)
+				}
+			}
+			solid.I = low
+		}
+		s.Solid = solid.Simple(sceneryMost)
 	}
 	return s, nil
 }
@@ -202,8 +216,11 @@ func (c *compiler) furnish(s *core.Scene, o *core.Object, loose bool) bool {
 	if r := s.Zone.Reach; !loose && x.Solid != nil && math.Abs(o.Position[0]) < r && math.Abs(o.Position[2]) < r {
 		h, err := c.solidMesh(x.Solid.Scaled(geom.V3(o.Scale)), o.Position, o.Rotation, what)
 		if err == nil {
-			c.hold(s, o.ID, "actor", h)
-			g.placed[len(g.placed)-1].Hash = hash
+			if !c.join(s, o.Position, h) {
+				c.hold(s, o.ID, "actor", h)
+				g.placed[len(g.placed)-1].Hash = hash
+				c.hosts(s, o.Position)
+			}
 		}
 	}
 	lit := false

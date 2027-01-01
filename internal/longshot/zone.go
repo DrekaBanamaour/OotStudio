@@ -207,6 +207,17 @@ func (c *compiler) solidMesh(m *geom.Mesh, pos, deg core.Vec3, physics string) (
 	if len(b.Quads) == 0 {
 		return nil, fmt.Errorf("it has no faces")
 	}
+	// (neighbours after one another: a piece of the file holds 255 corners, and is well filled when its faces share them)
+	key := func(q phive.Quad) (k [3]int) {
+		for a := range k {
+			k[a] = int(math.Floor((q.P[0][a] + q.P[1][a] + q.P[2][a]) / 3 / 1.5))
+		}
+		return
+	}
+	sort.SliceStable(b.Quads, func(i, j int) bool {
+		x, y := key(b.Quads[i]), key(b.Quads[j])
+		return x[0] < y[0] || x[0] == y[0] && (x[2] < y[2] || x[2] == y[2] && x[1] < y[1])
+	})
 	return []phive.Body{b}, nil
 }
 
@@ -336,31 +347,51 @@ func (c *compiler) speck(s *core.Scene, obj, key string, at core.Vec3) {
 // post is a solid box with nothing to see: those near each other share one speck, for a wood's posts would else be as
 // many things for the game to keep as its trees.
 func (c *compiler) post(s *core.Scene, obj, key string, at core.Vec3, bodies []phive.Body) {
-	g := c.grounds[s.ID]
-	cell := [2]int{int(math.Floor(at[0] / 50)), int(math.Floor(at[2] / 50))}
-	if g.near == nil {
-		g.near = map[[2]int]int{}
-	}
-	if i, ok := g.near[cell]; ok {
-		n := len(g.placed)
-		c.hold(s, obj, key, bodies)
-		more := g.placed[n].Bodies
-		g.placed = g.placed[:n]
-	next:
-		for _, b := range more {
-			for k := range g.placed[i].Bodies {
-				if h := &g.placed[i].Bodies[k]; h.Surface == b.Surface && h.Layer == b.Layer {
-					h.Quads = append(h.Quads, b.Quads...)
-					continue next
-				}
-			}
-			g.placed[i].Bodies = append(g.placed[i].Bodies, b)
-		}
+	if c.join(s, at, bodies) {
 		return
 	}
 	c.speck(s, obj, key, at)
 	c.hold(s, obj, key, bodies)
-	g.near[cell] = len(g.placed) - 1
+	c.hosts(s, at)
+}
+
+// near50 is the 50 m cell a place is in.
+func near50(at core.Vec3) [2]int {
+	return [2]int{int(math.Floor(at[0] / 50)), int(math.Floor(at[2] / 50))}
+}
+
+// hosts has what is solid about a place join what was held last.
+func (c *compiler) hosts(s *core.Scene, at core.Vec3) {
+	g := c.grounds[s.ID]
+	if g.near == nil {
+		g.near = map[[2]int]int{}
+	}
+	g.near[near50(at)] = len(g.placed) - 1
+}
+
+// join adds faces to those held already about the place, if there are any: the game's file has room for 4096 pieces, and
+// many small things apart would each take one that is nearly empty.
+func (c *compiler) join(s *core.Scene, at core.Vec3, bodies []phive.Body) bool {
+	g := c.grounds[s.ID]
+	i, ok := g.near[near50(at)]
+	if !ok {
+		return false
+	}
+	n := len(g.placed)
+	c.hold(s, "", "", bodies)
+	more := g.placed[n].Bodies
+	g.placed = g.placed[:n]
+next:
+	for _, b := range more {
+		for k := range g.placed[i].Bodies {
+			if h := &g.placed[i].Bodies[k]; h.Surface == b.Surface && h.Layer == b.Layer {
+				h.Quads = append(h.Quads, b.Quads...)
+				continue next
+			}
+		}
+		g.placed[i].Bodies = append(g.placed[i].Bodies, b)
+	}
+	return true
 }
 
 func startPos(name string, hash uint64, at core.Vec3, yaw float64) map[string]any {

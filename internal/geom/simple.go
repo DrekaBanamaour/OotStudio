@@ -9,7 +9,7 @@ func (m *Mesh) Simple(most int) *Mesh {
 		return m
 	}
 	var o *Mesh
-	for cell := 0.04; cell < 0.55; cell *= 1.3 {
+	for cell := 0.04; cell < 0.55; cell *= 1.35 {
 		if o = m.weld(cell); len(o.I)/3 <= most {
 			break
 		}

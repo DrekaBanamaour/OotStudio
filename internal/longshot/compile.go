@@ -447,7 +447,10 @@ func (c *compiler) object(s *core.Scene, o *core.Object) {
 			c.problem("error", o.ID, "%s: its collision: %v", o.Name, err)
 			return
 		}
-		c.hold(s, o.ID, "body", h)
+		if !c.join(s, o.Position, h) {
+			c.hold(s, o.ID, "body", h)
+			c.hosts(s, o.Position)
+		}
 	}
 	size := geom.V3{o.Size[0] * o.Scale[0], o.Size[1] * o.Scale[1], o.Size[2] * o.Scale[2]}
 	switch o.Kind {

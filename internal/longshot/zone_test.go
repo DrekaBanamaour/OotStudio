@@ -108,7 +108,7 @@ func TestZoneCompiles(t *testing.T) {
 	solid := unframed(t, files["romfs/Phive/StaticCompoundBody/Zn012345_Valley/Zn012345_Valley_Child.Nin_Ounce_NVN2.bphsc.zs"])
 	le := binary.LittleEndian
 	at, n := int(le.Uint32(solid[16:])), int(le.Uint32(solid[16+640:]))/32
-	if n != 4 { // (the arrival, the ground, the ramp, the wall)
+	if n != 3 { // (the arrival, the ground, and together the ramp and the wall)
 		t.Errorf("%d solids", n)
 	}
 	for i := 1; i < n; i++ {
