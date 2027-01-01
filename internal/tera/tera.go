@@ -63,8 +63,8 @@ func words(l ...uint32) (b []byte) {
 // Heights is a tile's heights, of Side by Side points, in metres.
 func Heights(h []float32, frame func([]byte) []byte) []byte {
 	rows := make([]byte, 0, 4*len(h))
-	for _, v := range h {
-		rows = le.AppendUint32(rows, math.Float32bits(v/Tall))
+	for _, v := range h { // (in steps of 12 mm, as the game's are)
+		rows = le.AppendUint32(rows, math.Float32bits(float32(math.Round(float64(v)/Tall*65535)/65535)))
 	}
 	// (once for the processor: each is how much it differs from the one before, its bytes sorted by their weight so that
 	// they pack well, the lowest in two halves)

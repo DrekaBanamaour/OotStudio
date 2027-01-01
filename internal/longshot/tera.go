@@ -121,10 +121,7 @@ func (c *compiler) gameGround(s *core.Scene, o *core.Object, f *terrain.Field) b
 				}
 				j := &job{level: level, x: x, z: z}
 				j.sq = &tera.Square{X: float32(((float64(x)+.5)*side - teraSize/2) / tera.Unit), Z: float32(((float64(z)+.5)*side - teraSize/2) / tera.Unit), Side: float32(side / tera.Unit),
-					Name: tera.Name(level, x, z), Has: []uint32{tera.HasHeights, tera.HasNormals, tera.HasGrounds}}
-				if level == 0 {
-					j.sq.Has = append(j.sq.Has, tera.HasShade, tera.HasLight)
-				}
+					Name: tera.Name(level, x, z), Has: []uint32{tera.HasHeights, tera.HasNormals, tera.HasGrounds, tera.HasShade, tera.HasLight}}
 				jobs = append(jobs, j)
 			}
 		}
@@ -165,7 +162,7 @@ func (c *compiler) gameGround(s *core.Scene, o *core.Object, f *terrain.Field) b
 				}
 			}
 			j.sq.Low, j.sq.High = float32(low/tera.Tall), float32(high/tera.Tall)
-			j.h, j.m = tera.Heights(h, phive.Frame), tera.Grounds(m, phive.Frame)
+			j.h, j.m = tera.Heights(h, tera.Pack), tera.Grounds(m, tera.Pack)
 		}()
 	}
 	wg.Wait()
@@ -183,9 +180,9 @@ func (c *compiler) gameGround(s *core.Scene, o *core.Object, f *terrain.Field) b
 		c.files["romfs/TerrainArc/"+base+"/"+j.sq.Name+".hght"] = j.h
 		c.files["romfs/TerrainArc/"+base+"/"+j.sq.Name+".mate"] = j.m
 	}
-	for _, k := range []string{"bake_ao.extm", "bake_gi.extm"} {
-		for _, age := range []string{"", "child.", "adult."} {
-			c.aliases = append(c.aliases, alias{teraLight + "child." + k, "TerrainArc/" + base + "/" + tera.Name(0, 0, 0) + "." + age + k})
+	for _, j := range jobs { // (every one of its tiles has its light, as the game's do)
+		for _, k := range []string{"child.bake_ao.extm", "child.bake_gi.extm"} {
+			c.aliases = append(c.aliases, alias{teraLight + k, "TerrainArc/" + base + "/" + j.sq.Name + "." + k})
 		}
 	}
 	g.tera = base
@@ -233,7 +230,7 @@ func teraMix(f *terrain.Field, lay []two, x, z float64) tera.Ground {
 	}
 	left := 255
 	for k := 3; k > 0; k-- {
-		v := int(math.Round(top[k] / sum * 255))
+		v := int(math.Round(top[k]/sum*17)) * 15 // (in steps that pack well)
 		g.Much[k] = uint8(v)
 		left -= v
 	}
