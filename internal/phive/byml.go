@@ -10,7 +10,12 @@ import (
 // WriteTable writes one of the game's tables (BYML 7): the settings and placements of a map of the project's own. A
 // value is a map[string]any, []any, string, bool, int (32 bits), uint32, uint64, float64 (written with 32 bits) or nil.
 // Longshot's writer (`byml`) in Go: the same bytes for the same table.
-func WriteTable(root any) (out []byte, err error) {
+func WriteTable(root any) ([]byte, error) { return writeTable(root, binary.LittleEndian) }
+
+// WriteTableBig is WriteTable with the larger byte first, as the game's baked light has its tables.
+func WriteTableBig(root any) ([]byte, error) { return writeTable(root, binary.BigEndian) }
+
+func writeTable(root any, le binary.ByteOrder) (out []byte, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			out, err = nil, fmt.Errorf("a table cannot hold %v", r)
@@ -34,9 +39,12 @@ func WriteTable(root any) (out []byte, err error) {
 		}
 	}
 	walk(root)
-	le := binary.LittleEndian
+	big := le == binary.ByteOrder(binary.BigEndian)
 	b := make([]byte, 16)
 	copy(b, "YB\x07\x00")
+	if big {
+		copy(b, "BY\x00\x07")
+	}
 	reserve := func(n, align int) int {
 		at := (len(b) + align - 1) / align * align
 		b = append(b, make([]byte, at+n-len(b))...)
@@ -47,6 +55,9 @@ func WriteTable(root any) (out []byte, err error) {
 			panic("so much")
 		}
 		b[at], b[at+1], b[at+2] = byte(n), byte(n>>8), byte(n>>16)
+		if big {
+			b[at], b[at+2] = b[at+2], b[at]
+		}
 	}
 	table := func(m map[string]uint32) int {
 		if len(m) == 0 {

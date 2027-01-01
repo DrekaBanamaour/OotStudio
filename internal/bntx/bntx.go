@@ -161,6 +161,47 @@ func WritePacked(name string, srgb bool, channels [4]byte, w, h int, rgba []byte
 	return f, nil
 }
 
+// Formats of the game's baked light: two channels, and light brighter than white.
+const (
+	BC5 = 0x1E01
+	BC6 = 0x1F0A
+)
+
+// WriteLayers makes a file of pictures of one size in layers (one: a plain picture), with no smaller levels: layers holds
+// each one's blocks, rows from the top, 16 bytes a block.
+func WriteLayers(name string, format uint32, channels [4]byte, w, h int, layers [][]byte) ([]byte, error) {
+	cols, rows := up(w, 4), up(h, 4)
+	if _, _, n := block(format); n != 16 || w < 1 || h < 1 || len(layers) < 1 || len(name) < 1 || len(name) > 127 {
+		return nil, fmt.Errorf("no such picture")
+	}
+	lay, one := layout(format, w, h, 1, height(format, h))
+	l := lay[0]
+	data := make([]byte, one*len(layers))
+	for i, b := range layers {
+		if len(b) != 16*cols*rows {
+			return nil, errSize(w, h, len(b))
+		}
+		pitch, out := up(cols*16, 64), data[i*one:]
+		for y := 0; y < rows; y++ {
+			for x := 0; x < cols; x++ {
+				copy(out[place(x*16, y, 1<<l.bh, pitch):], b[16*(y*cols+x):][:16])
+			}
+		}
+	}
+	f := file(name, format, w, h, lay, l.bh, data)
+	o, err := Read(f)
+	if err != nil {
+		return nil, err
+	}
+	copy(f[o.channelsAt:], channels[:])
+	if len(layers) > 1 {
+		t := o.channelsAt - 0x58
+		le.PutUint32(f[t+0x30:], uint32(len(layers)))
+		f[t+0x5C] = 5 // (seen as an array)
+	}
+	return f, nil
+}
+
 // halve makes the next smaller level: each pixel the mean of four, colour weighed by alpha so that nothing of a clear
 // pixel's colour bleeds into an edge.
 func halve(src []byte, w, h int, srgb bool) []byte {

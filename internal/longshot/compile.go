@@ -79,6 +79,7 @@ type place struct {
 	Scale       *core.Vec3     `json:"scale,omitempty"`
 	Params      map[string]any `json:"params,omitempty"`
 	CreateRange float64        `json:"createRange,omitempty"`
+	Bakeable    bool           `json:"bakeable,omitempty"` // it has a place in its map's baked light
 }
 type rtWarp struct {
 	ID       string    `json:"id"`
@@ -141,6 +142,7 @@ type look struct {
 	visits   func() (int, error)                                          // where the game's list of visited places is
 	chart    func(s *core.Scene) (*chart.Area, core.ChartView, error)     // a scene's map and what it shows
 	mapLists func() (menus, captures int, err error)                      // how many places the game's map screen has
+	scenery  func(actor string) (*scenery, error)                         // one of the game's models, for a zone to light and make solid
 	standIns func(m string) ([]alias, error)                              // what the game's maps lend a zone
 	ui       func(u *core.UILook, noLogo bool) (map[string][]byte, error) // the game's menus in other colours, and the title without its logo
 }
@@ -440,7 +442,7 @@ func (c *compiler) object(s *core.Scene, o *core.Object) {
 	}
 	// (in a zone a model's own faces are solid, not boxes near them)
 	exact := func(m *geom.Mesh) {
-		h, err := c.solidMesh(m, o.Position, o.Rotation, o.Physics)
+		h, err := c.solidMesh(m.Simple(solidMost), o.Position, o.Rotation, o.Physics)
 		if err != nil {
 			c.problem("error", o.ID, "%s: its collision: %v", o.Name, err)
 			return
@@ -456,6 +458,9 @@ func (c *compiler) object(s *core.Scene, o *core.Object) {
 		if o.Scale != (core.Vec3{1, 1, 1}) {
 			sc := round(o.Scale)
 			l.Scale = &sc
+		}
+		if s.Zone != nil {
+			l.Bakeable = c.furnish(s, o, !zone)
 		}
 		c.put(s, o.ID, "actor", l)
 	case core.KindCollision:
@@ -556,7 +561,13 @@ func (c *compiler) object(s *core.Scene, o *core.Object) {
 			return
 		}
 		if zone && o.Collision == "auto" && len(a.Colliders) == 0 {
-			prop("body", c.solid(mesh, tex, "none", ""))
+			for i, m := range mesh.Split() {
+				key := "body"
+				if i > 0 {
+					key += strconv.Itoa(i)
+				}
+				prop(key, c.solid(m, tex, "none", ""))
+			}
 			exact(mesh)
 			return
 		}
@@ -983,6 +994,12 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 	}
 	if p.License != "" {
 		toml += "license = " + js(p.License) + "\n"
+	}
+	for _, l := range c.places {
+		if l.Bakeable {
+			toml += "requires = [\"content.place.bakeable\"]\n"
+			break
+		}
 	}
 	toml += extra + "permissions = " + js(perms) + "\n\n[game]\nbuilds = [\"*\"]\n"
 	c.files["mod.toml"] = []byte(toml)

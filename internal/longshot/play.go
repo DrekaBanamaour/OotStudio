@@ -176,6 +176,10 @@ func (a *Adapter) build(ctx context.Context, p *core.Project, scenes []*core.Sce
 	if err != nil {
 		return nil, err
 	}
+	scene, err := a.sceneryFor(ctx, scenes)
+	if err != nil {
+		return nil, err
+	}
 	zw := a.zoneWay()
 	began := time.Now()
 	files, rep := compile(p, scenes, projectDir(dir), maps, start, release, look{slow: a.slow(), raw: func(n string) ([]byte, error) {
@@ -203,7 +207,7 @@ func (a *Adapter) build(ctx context.Context, p *core.Project, scenes []*core.Sce
 			return core.ChartOf(ctx, a, projectDir(dir), p, s)
 		},
 		mapLists: func() (int, int, error) { return a.mapLists(ctx) },
-		zoneWay:  zw, standIns: func(m string) ([]alias, error) { return a.standIns(zw, m) },
+		zoneWay:  zw, scenery: scene, standIns: func(m string) ([]alias, error) { return a.standIns(zw, m) },
 		ui: func(u *core.UILook, noLogo bool) (map[string][]byte, error) { return a.uiFiles(ctx, u, noLogo) }})
 	rep.Folder = dir
 	if !rep.OK {

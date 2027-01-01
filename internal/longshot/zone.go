@@ -85,10 +85,7 @@ func (a *Adapter) standIns(w ZoneWay, m string) (out []alias, err error) {
 	for _, f := range x.Files {
 		of := ""
 		switch {
-		case strings.HasPrefix(f.Name, "Bake/Probe/"): // (a zone's are its own: probe.go)
-			continue
-		case w.Bake != "" && strings.HasPrefix(f.Name, "Bake/") && (strings.Contains(f.Name, "/"+w.Bake+".") || strings.Contains(f.Name, "/"+w.Bake+"/") || strings.Contains(f.Name, "/"+w.Bake+"_G_")):
-			of = w.Bake
+		// (the files of baked light are a zone's own: probe.go, scenery.go)
 		case w.Nav != "" && strings.HasPrefix(f.Name, "Phive/NavMesh/"+w.Nav+"."):
 			of = w.Nav
 		default:
@@ -108,6 +105,7 @@ type alias struct {
 type ground struct {
 	placed []phive.Placed
 	low    float64
+	lit    []litPlace     // what its baked light has a place for
 	near   map[[2]int]int // by 50 m cell, which of placed has its loose boxes
 }
 
@@ -389,10 +387,9 @@ func (c *compiler) zone(s *core.Scene, spawn core.Vec3) error {
 		return err
 	}
 	file := "Work/Banc/Scene/" + base + "/" + s.Map + ".bcett.json"
-	r := s.Zone.Reach
+	r := bounds(s.Zone.Reach)
 	xyz := func(v float64) map[string]any { return map[string]any{"X": v, "Y": v, "Z": v} }
-	flag := c.look.zoneWay.Bake != ""
-	param := map[string]any{"AreaIndex": 0, "IsEnableBakeAO": flag, "IsEnableBakeLight": flag, "IsEnableBakeLightResource": flag, "Banc": map[string]any{"Main": file}, "WorldAabbMax": xyz(r), "WorldAabbMin": xyz(-r),
+	param := map[string]any{"AreaIndex": 0, "IsEnableBakeAO": true, "IsEnableBakeLight": true, "IsEnableBakeLightResource": true, "IsEnableBakeTextureLOD": true, "Banc": map[string]any{"Main": file}, "WorldAabbMax": xyz(r), "WorldAabbMin": xyz(-r),
 		"SceneShadowSetting": map[string]any{"IsEnableAutoCalcSDShadowAABB": true, "IsEnableStaticDepthShadow": false, "IsEnableStaticLocalDepthShadow": false, "IsEnableFadeStaticDepthShadow": false}}
 	// (what it looks and sounds like, by the game's own names; nothing that was made for that map's own ground)
 	looks := []string{"EnvSetName", "WorldMgrName", "SoundSceneryName", "RenderingMode", "SceneBakeType", "CloudEnvType", "EnvEffectType", "IsPlayerCameraWideMode"}
@@ -416,6 +413,9 @@ func (c *compiler) zone(s *core.Scene, spawn core.Vec3) error {
 		param["WorldMapLocationType"] = uint32(t)
 	}
 	c.light(s, base)
+	if err := c.baked(s); err != nil {
+		return err
+	}
 	if err := c.foliage(s, base, param); err != nil {
 		return err
 	}

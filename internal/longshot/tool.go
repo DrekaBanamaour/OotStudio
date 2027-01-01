@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -106,10 +107,37 @@ func (a *Adapter) locate() {
 	}
 }
 
+// shaderDir is a folder for NVIDIA's driver to keep compiled shaders in: the playtests' or the studio's own window's.
+func shaderDir(whose string) string {
+	l := os.Getenv("LOCALAPPDATA")
+	if runtime.GOOS != "windows" || l == "" {
+		return ""
+	}
+	d := filepath.Join(l, "OOTStudio", "shaders", whose)
+	if os.MkdirAll(filepath.Join(d, "GLCache"), 0o755) != nil {
+		return ""
+	}
+	return d
+}
+
+// OwnShaders has the studio's own window keep its shaders apart: opening the shared folder is what has it emptied.
+func OwnShaders() {
+	if d := shaderDir("window"); d != "" && os.Getenv("__GL_SHADER_DISK_CACHE_PATH") == "" {
+		_ = os.Setenv("__GL_SHADER_DISK_CACHE_PATH", d)
+	}
+}
+
 func (a *Adapter) env() []string {
 	e := os.Environ()
 	if d := filepath.Join(a.root, "cache", "longshot-builder"); isDir(d) && os.Getenv("LONGSHOT_CACHE") == "" {
 		e = append(e, "LONGSHOT_CACHE="+d)
+	}
+	// (NVIDIA's driver keeps the game's shaders, compiled, in a folder all programs share, and when it holds more than a
+	// gigabyte, which this game's alone are, it empties it as one of them starts: ten minutes of compiling at each start.
+	// A playtest has a folder no other program opens, with room enough)
+	if d := shaderDir("game"); d != "" {
+		e = slices.DeleteFunc(e, func(s string) bool { return strings.HasPrefix(strings.ToUpper(s), "__GL_SHADER_DISK_CACHE") })
+		e = append(e, "__GL_SHADER_DISK_CACHE=1", "__GL_SHADER_DISK_CACHE_PATH="+d, "__GL_SHADER_DISK_CACHE_SIZE=10737418240", "__GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1")
 	}
 	return e
 }

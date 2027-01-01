@@ -39,7 +39,7 @@ import (
 //go:embed all:web/dist
 var web embed.FS
 
-const version = "1.2.2"
+const version = "1.2.3"
 
 // The port agents are told of; another is taken only when some other program has it.
 const usualPort = 47820
@@ -69,6 +69,7 @@ func main() {
 	gameLooks := flag.Bool("game-look", false, "write down how the game keeps its songs and its map pictures, in data/gamelook/report.txt; starts no game")
 	flag.Parse()
 	debug.SetGCPercent(50)
+	longshot.OwnShaders()
 	exe, _ := os.Executable()
 	if *data == "" {
 		*data = filepath.Join(filepath.Dir(exe), "data")

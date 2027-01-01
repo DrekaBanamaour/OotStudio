@@ -6,7 +6,7 @@ interface Prop { id: string; mesh?: string; textures?: { basecolor: string; norm
   collision: "box" | "none"; material?: string; worn?: { gltf: string; wears: { [suffix: string]: string } } }
 interface Place { id: string; map: string; age: "child" | "adult"; layer: "dynamic" | "static"; actor?: string; prop?: string;
   position: [number, number, number]; rotation: [number, number, number]; scale?: [number, number, number];
-  params?: { [key: string]: never }; createRange?: number }
+  params?: { [key: string]: never }; createRange?: number; bakeable?: boolean }
 interface Solids { id: string; from: string; mesh?: { file: string; shape: string }; remove?: string[]; components: { [ref: string]: { [path: string]: never } } }
 interface Data { props: Prop[]; solids?: Solids[]; places: Place[]; aliases?: { from: string; to: string }[]; talks?: { event: string; label: string; text: string }[]; music?: { replace: string; file: string } | null; items?: Gear[]; notes?: { file: string; label: string; text: string }[] }
 interface Gear { model?: { id: string }; item?: { id: string }; change?: { actor: string }; texts?: [string, string][] }
