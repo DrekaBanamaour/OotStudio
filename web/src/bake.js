@@ -1,7 +1,7 @@
 // Puts a logo into the title's background video: the scene is kept clean in the project, so the logo can be moved at any
 // time. A short scene is a loop: it is written three times (the logo comes, stays, goes) and the middle is repeated.
 import { Muxer, ArrayBufferTarget } from "webm-muxer";
-import { CODEC, BT709, canFilm, planes, record } from "./cine.js";
+import { CODEC, FINE, sharp, BT709, canFilm, planes, record } from "./cine.js";
 
 const W = 1920, H = 1080, LONG = 176;
 /** What a video was made of: when it is not the same any more, the video is out of date. */
@@ -65,18 +65,18 @@ export async function bake(scene, logo, m, tell, stop) {
   if (src.length < 30) throw new Error("The background's video could not be read.");
   const n = src.length, secs = n / 60, loops = secs <= 30 ? Math.max(1, Math.floor(LONG / secs) - 2) : 0;
   const L = logo && m ? dress(await createImageBitmap(await (await fetch(logo)).blob()), m) : null, from = m?.from ?? 2.4;
-  let bad = null;
+  let bad = null; const best = await sharp();
   // the parts: [what is kept of it, its picture's makers]. A long video is one part; a loop is three.
   const IN = (g, t) => { if (L) mark(g, L, ease((t - from) / 2.2), t - from); black(g, ease(t / 2.6)); }, STAY = (g) => L && mark(g, L, 1);
   const OUT = (g, t) => { if (L) mark(g, L, 1 - ease((t - secs + 2.8) / 1.5)); black(g, ease((secs - 0.05 - t) / 1.9)); };
   const parts = (loops ? [IN, STAY, OUT] : [(g, t) => { if (t < secs / 2) IN(g, t); else OUT(g, t); }]).map((draw) => {
-    const p = { draw, chunks: [], rec: null }; p.enc = new VideoEncoder({ output: (c) => { p.rec ??= record(c); const b = new Uint8Array(c.byteLength); c.copyTo(b); p.chunks.push([b, c.type]); }, error: (e) => { bad = e; } }); p.enc.configure(CODEC); return p;
+    const p = { draw, chunks: [], rec: null }; p.enc = new VideoEncoder({ output: (c) => { p.rec ??= record(c); const b = new Uint8Array(c.byteLength); c.copyTo(b); p.chunks.push([b, c.type]); }, error: (e) => { bad = e; } }); p.enc.configure(best); return p;
   });
   const [cv, g] = canvas(true), yuv = new Uint8Array(W * H * 1.5), got = []; let wake = null;
   const dec = new VideoDecoder({ output: (f) => { got.push(f); wake?.(); }, error: (e) => { bad = e; wake?.(); } });
   const close = () => { for (const f of got) f.close(); for (const p of parts) if (p.enc.state !== "closed") p.enc.close(); if (dec.state !== "closed") dec.close(); };
   try {
-    dec.configure({ codec: CODEC.codec, codedWidth: W, codedHeight: H });
+    dec.configure({ codec: "av01.0.13M.08" }); g.imageSmoothingQuality = "high"; // (the scene may be larger than the game's video: every point of it counts)
     let fed = 0, flushed = false;
     for (let i = 0; i < n; i++) {
       while (fed < n && fed < i + 12) { const s = src[fed]; dec.decode(new EncodedVideoChunk({ type: s.key ? "key" : "delta", timestamp: Math.round((fed * 1e6) / 60), data: s.data })); fed++; }
@@ -86,7 +86,7 @@ export async function bake(scene, logo, m, tell, stop) {
       for (const p of parts) {
         g.drawImage(pic, 0, 0, W, H); p.draw(g, i / 60);
         const v = new VideoFrame(planes(g.getImageData(0, 0, W, H).data, yuv), { format: "I420", codedWidth: W, codedHeight: H, colorSpace: BT709, timestamp: Math.round((i * 1e6) / 60), duration: 16667 });
-        p.enc.encode(v, { keyFrame: i % 120 === 0 }); v.close();
+        p.enc.encode(v, { keyFrame: i % 240 === 0, ...(best.bitrateMode === "quantizer" ? FINE : {}) }); v.close();
       }
       pic.close();
       while (parts.some((p) => p.enc.encodeQueueSize > 6)) { if (bad) throw bad; await new Promise((r) => setTimeout(r, 2)); }

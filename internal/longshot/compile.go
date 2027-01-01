@@ -173,6 +173,7 @@ type compiler struct {
 	visits              []string           // the zones' maps, for the game's list of places visited
 	used                map[string]bool    // the places the project's scenes are in, by their maps' name without the age
 	dressed             map[string]dressed // the materials made already
+	coated              map[string][]coat  // the game's scenery in the studio's materials, by its name
 	gears               any                // the items, for what they name
 	seats               int                // how many of mapSeats are taken or passed over
 
@@ -463,7 +464,10 @@ func (c *compiler) object(s *core.Scene, o *core.Object) {
 			l.Scale = &sc
 		}
 		if s.Zone != nil {
-			l.Bakeable = c.furnish(s, o, !zone)
+			var done bool
+			if l.Bakeable, done = c.furnish(s, o, !zone); done {
+				return
+			}
 		}
 		c.put(s, o.ID, "actor", l)
 	case core.KindCollision:

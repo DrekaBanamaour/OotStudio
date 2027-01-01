@@ -67,6 +67,9 @@ export function paint(g, w, h, s) {
 
 // ---- a video the game's title plays: AV1, 1920 x 1080, 60 a second, no sound ----
 export const CODEC = { codec: "av01.0.09M.08", width: 1920, height: 1080, framerate: 60, bitrate: 14e6, latencyMode: "realtime" };
+/** How finely a picture is kept: always the same, whatever that takes, where the browser can. A rate alone left a dark sky in blocks. */
+export const FINE = { av1: { quantizer: 42 } };
+export const sharp = async () => { const { bitrate, ...c } = { ...CODEC, bitrateMode: "quantizer" }; return (await VideoEncoder.isConfigSupported(c).catch(() => null))?.supported ? c : CODEC; };
 export const canFilm = async () => typeof VideoEncoder === "function" && (await VideoEncoder.isConfigSupported(CODEC).catch(() => null))?.supported === true;
 export const BT709 = { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false };
 /** A 1920 x 1080 picture as video has it (BT.709, limited range, 4:2:0): given as it is, the browser would write full range. */

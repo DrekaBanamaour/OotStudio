@@ -172,14 +172,20 @@ func (a *Adapter) build(ctx context.Context, p *core.Project, scenes []*core.Sce
 			want = append(want, m.Texture+"_Alb", m.Texture+"_Nrm", m.Texture+"_Rgh")
 		}
 	}
-	have, err := a.Textures(ctx, want, func(string) {})
-	if err != nil {
-		return nil, err
-	}
 	scene, err := a.sceneryFor(ctx, scenes)
 	if err != nil {
 		return nil, err
 	}
+	var coats []string
+	if !release {
+		coats = coatWants(scenes, scene)
+		want = append(want, coats...)
+	}
+	have, err := a.Textures(ctx, want, func(string) {})
+	if err != nil {
+		return nil, err
+	}
+	readyAll(projectDir(dir), coats, have)
 	zw := a.zoneWay()
 	began := time.Now()
 	files, rep := compile(p, scenes, projectDir(dir), maps, start, release, look{slow: a.slow(), raw: func(n string) ([]byte, error) {

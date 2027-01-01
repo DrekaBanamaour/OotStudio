@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"path/filepath"
 
 	"ootstudio/internal/core"
 )
@@ -40,6 +41,12 @@ func (c *compiler) areaMusic(s *core.Scene) {
 	if t.Made == nil || t.Made.Key != t.Key() {
 		c.problem("warning", s.ID, "%s: what the game plays of %s is not made yet: open the Music tab and build again", s.Name, t.Name)
 		if t.Made == nil {
+			return
+		}
+	}
+	for _, f := range []string{t.Made.Out, t.Made.Loop} {
+		if f != "" && !isFile(filepath.Join(c.dir, "files", filepath.FromSlash(f))) {
+			c.problem("error", s.ID, "%s: the file the game plays of %s is missing: open the Music tab, wait until it is made, and play again", s.Name, t.Name)
 			return
 		}
 	}

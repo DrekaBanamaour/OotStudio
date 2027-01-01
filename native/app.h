@@ -141,7 +141,7 @@ void drawTop(); void drawLeft(); void drawRight(); void drawStatus(); void drawO
 void setSpace(const string& k); void setTool(const string& t); void duplicate(); void removeSelected(); void startPlay(); void place(const string& actor, optional<V3> at = {}); void armBrush(); void unread(const string& url); void showProblems(J l);
 void readTextures(vector<string> names, function<void(bool)> then); void texturePick(function<void(J)> done, bool games, string q = ""); void wantPreviews(); void loadMap(); void askMajora(const string& import);
 void tabMap(); void tabSongs(); void tabScripts(); void tabInventory(); void tabMusic(); void tabCutscenes(); void tabEvents(); void tabTitle(); void tabInterface(); void tabMajora();
-void tickMusic(); void tickCine(double dt); void cineOverlay(ImVec2 at, ImVec2 size); void leaveCine(); void stopMusic(); void dropped(const string& path, ImVec2 at);
+void tickMusic(); void tickTitle(); void tickCine(double dt); void cineOverlay(ImVec2 at, ImVec2 size); void leaveCine(); void stopMusic(); void dropped(const string& path, ImVec2 at);
 
 // ---- the main menu ----
 extern bool menuOn; void drawMenu(ImVec2 V); void openMenu(); void looksDialog(); void saveThumb(); void menuStart(); void menuTick(); void updateDialog(); extern J upd; // (upd: what is known of a newer version)

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Track is a piece of music: the file as it was brought in, kept whole, and how it is cut. What the game plays is made of
@@ -326,4 +327,34 @@ func init() {
 func hash8(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:4])
+}
+
+// MakesMusic: the editor's window is open, which makes what the game plays of each track by itself.
+var MakesMusic bool
+
+// settled is Copy, once the tracks the scenes play are made as they are now: a build in the seconds after a project is
+// opened, or a cut changed, would name a file that is being replaced.
+func (s *Studio) settled(ctx context.Context) (*Project, []*Scene, string, error) {
+	for end := time.Now().Add(time.Minute); ; {
+		p, sc, dir, err := s.Copy()
+		if err != nil || !MakesMusic || time.Now().After(end) {
+			return p, sc, dir, err
+		}
+		wait := false
+		for _, x := range sc {
+			if x.Enabled && x.Music != nil {
+				if t := p.Track(x.Music.Track); t != nil && (t.Made == nil || t.Made.Key != t.Key()) {
+					wait = true
+				}
+			}
+		}
+		if !wait {
+			return p, sc, dir, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, "", ctx.Err()
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
 }

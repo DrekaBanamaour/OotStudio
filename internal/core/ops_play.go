@@ -71,14 +71,14 @@ func init() {
 		return Image{b, map[string]any{"scene": s.ID}}, nil
 	})
 	op("project_build", 0, "Compiles the project into a mod the engine loads and runs the engine's own checker over it. Says what was made and every problem.", func(ctx context.Context, c *Call, _ none) (any, error) {
-		p, sc, dir, err := c.S.Copy()
+		p, sc, dir, err := c.S.settled(ctx)
 		if err != nil {
 			return nil, err
 		}
 		return c.S.Engine.Build(ctx, p, sc, buildDir(dir), false)
 	})
 	op("project_export", 0, "Builds the project for others and packs it as one file the engine's launcher installs, without the studio's own live link. No file of the game's is in it.", func(ctx context.Context, c *Call, _ none) (any, error) {
-		p, sc, dir, err := c.S.Copy()
+		p, sc, dir, err := c.S.settled(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +90,7 @@ func init() {
 		Title      bool `json:"title" doc:"Stops at the title screen instead, to see the project's own."`
 		FullAccess bool `json:"fullAccess" doc:"Lets game_run use the camera, HUD, animations, map, sound and effects too, not only what the project itself uses."`
 	}) (any, error) {
-		p, sc, dir, err := c.S.Copy()
+		p, sc, dir, err := c.S.settled(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -128,7 +128,7 @@ func init() {
 		sceneRef
 		Restart bool `json:"restart"`
 	}) (any, error) {
-		p, sc, dir, err := c.S.Copy()
+		p, sc, dir, err := c.S.settled(ctx)
 		if err != nil {
 			return nil, err
 		}

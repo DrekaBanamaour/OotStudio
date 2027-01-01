@@ -39,7 +39,7 @@ import (
 //go:embed all:web/dist
 var web embed.FS
 
-const version = "1.2.6"
+const version = "1.2.7"
 
 // The port agents are told of; another is taken only when some other program has it.
 const usualPort = 47820
@@ -206,6 +206,7 @@ func main() {
 		_ = os.MkdirAll(filepath.Join(root, "cache", "uploads"), 0o755)
 		_ = os.MkdirAll(filepath.Join(root, "cache", "thumbs"), 0o755)
 		up = true
+		core.MakesMusic = true
 		code := native.Run(native.Core{S: st, Web: files, Codec: srv.Codec.Do, Stop: srv.Codec.Stop}, version, keep, *script)
 		open.Lock()
 		up = false

@@ -60,6 +60,11 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.2.7
+- **The game's rocks, stumps, fallen trees and houses in an area of yours are objects of the studio's in a playtest**, of the same shape and textures, lit as the rest of the studio's are. Baked light made for an area is not taken by the game, and they stayed black in the shade. A rock's stone, grass and hollows are painted into one picture the first time, which takes a while once. A mod to share keeps the game's own objects.
+- **No more playtests without music.** One started while a track was still being made again named files that were gone. It waits for them now.
+- **The title's video keeps its detail.** It is written at an even quality in place of an even size, its scene may be 4K, and it is made again by itself when the scene or the logo changes.
+
 ## New in 1.2.6
 - **The game's rocks, stumps and houses are no longer black in the shade.** The game was never told of the light made for an area: each of its maps has a list of the cells to load (Game/BakeSceneLayerConfig), and areas have one now.
 - **An area's music loops where its loop is set.** The loop is in the sound itself now, not timed while it plays. Tracks are made again once, by themselves, a few seconds after the project opens.

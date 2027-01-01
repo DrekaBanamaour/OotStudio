@@ -143,10 +143,10 @@ func init() {
 			if err := file(&x.Logo, in.Logo, "title-logo", 32<<20, png); err != nil {
 				return nil, err
 			}
-			if err := file(&x.Video, in.Video, "title-video", 400<<20, map[string]string{".webm": "\x1a\x45\xdf\xa3"}); err != nil {
+			if err := file(&x.Video, in.Video, "title-video", 800<<20, map[string]string{".webm": "\x1a\x45\xdf\xa3"}); err != nil {
 				return nil, err
 			}
-			if err := file(&x.Scene, in.Scene, "title-scene", 400<<20, map[string]string{".webm": "\x1a\x45\xdf\xa3"}); err != nil {
+			if err := file(&x.Scene, in.Scene, "title-scene", 800<<20, map[string]string{".webm": "\x1a\x45\xdf\xa3"}); err != nil {
 				return nil, err
 			}
 			if m := in.Mark; m != nil && m.File == "" {

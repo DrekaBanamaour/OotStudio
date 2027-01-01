@@ -26,9 +26,9 @@ func TestSceneryIsLitAndSolid(t *testing.T) {
 	ask := nothing
 	ask.scenery = func(n string) (*scenery, error) {
 		if n == "Land_Fern" {
-			return &scenery{Mats: []sceneryMat{{"Mt_Leaf", false}}}, nil
+			return &scenery{Mats: []sceneryMat{{Name: "Mt_Leaf"}}}, nil
 		}
-		return &scenery{Mats: []sceneryMat{{"Mt_Moss", false}, {"Mt_Rock", true}}, Solid: m}, nil
+		return &scenery{Mats: []sceneryMat{{Name: "Mt_Moss"}, {Name: "Mt_Rock", Baked: true}}, Solid: m}, nil
 	}
 	files, rep := compile(p, sc, dir, maps, "valley", false, ask)
 	if !rep.OK {

@@ -41,8 +41,11 @@ type scenery struct {
 }
 
 type sceneryMat struct {
-	Name  string
-	Baked bool // takes baked light
+	Name           string
+	Baked          bool       // takes baked light
+	Colour, Normal string     // the game's textures it shows first
+	Textures       []string   // all of them
+	Mesh           *geom.Mesh // what wears it
 }
 
 // passable is what no one runs into, by its material's name.
@@ -74,7 +77,11 @@ func readScenery(file string) (*scenery, error) {
 	var g struct {
 		Materials []struct {
 			Name   string
-			Extras struct{ Textures []string }
+			Extras struct {
+				Textures []string
+				Colour   string `json:"game_texture"`
+				Normal   string
+			}
 		}
 		Meshes []struct {
 			Primitives []struct {
@@ -92,7 +99,7 @@ func readScenery(file string) (*scenery, error) {
 	bin := b[28+n:]
 	s := &scenery{}
 	for _, m := range g.Materials {
-		x := sceneryMat{Name: m.Name}
+		x := sceneryMat{Name: m.Name, Colour: m.Extras.Colour, Normal: m.Extras.Normal, Textures: m.Extras.Textures}
 		for _, t := range m.Extras.Textures {
 			x.Baked = x.Baked || t == "CmnTex_BakeDefault"
 		}
@@ -127,6 +134,29 @@ func readScenery(file string) (*scenery, error) {
 				continue
 			}
 			to := []*geom.Mesh{all}
+			if p.Material != nil && *p.Material >= 0 && *p.Material < len(s.Mats) {
+				x := &s.Mats[*p.Material]
+				if x.Mesh == nil {
+					x.Mesh = &geom.Mesh{}
+				}
+				to = append(to, x.Mesh)
+			}
+			// (which way it faces, and its places in its textures)
+			floats := func(name string, n int) func(i, k int) float64 {
+				j, have := p.Attributes[name]
+				if !have {
+					return func(int, int) float64 { return 0 }
+				}
+				b, c, kind, step, ok := view(j)
+				if step == 0 {
+					step = 4 * n
+				}
+				if !ok || kind != 5126 || c != count || len(b) < step*(c-1)+4*n {
+					return func(int, int) float64 { return 0 }
+				}
+				return func(i, k int) float64 { return float64(math.Float32frombits(le.Uint32(b[i*step+4*k:]))) }
+			}
+			face, place := floats("NORMAL", 3), floats("TEXCOORD_0", 2)
 			if p.Material == nil || *p.Material >= len(s.Mats) || *p.Material < 0 || !passable.MatchString(s.Mats[*p.Material].Name) {
 				to = append(to, solid)
 			}
@@ -141,7 +171,9 @@ func readScenery(file string) (*scenery, error) {
 					var q geom.Vertex
 					for k := range q.P {
 						q.P[k] = float64(math.Float32frombits(le.Uint32(v[i*stride+4*k:])))
+						q.N[k] = face(i, k)
 					}
+					q.UV = [2]float64{place(i, 0), place(i, 1)}
 					o.V = append(o.V, q)
 				}
 				for i := 0; i < many; i++ {
@@ -193,19 +225,20 @@ type litPlace struct {
 }
 
 // furnish makes one of the game's pieces of scenery in a zone solid, and notes it for the zone's light. It says whether
-// the placement takes baked light.
-func (c *compiler) furnish(s *core.Scene, o *core.Object, loose bool) bool {
+// the placement takes baked light, and whether the studio's own objects stand in its place (coat.go).
+func (c *compiler) furnish(s *core.Scene, o *core.Object, loose bool) (bakeable, done bool) {
 	if c.look.scenery == nil || len(o.Actor) < 5 || o.Actor[:5] != "Land_" {
-		return false
+		return false, false
 	}
 	x, err := c.look.scenery(o.Actor)
 	if err != nil || x == nil {
 		c.problem("warning", o.ID, "%s: its model could not be read (%v): it is dark and Link walks through it", o.Name, err)
-		return false
+		return false, false
 	}
+	done = c.clothe(s, o, x)
 	g := c.grounds[s.ID]
 	file := zoneFiles(s.Map)[0]
-	if o.Layer == "static" {
+	if o.Layer == "static" && !done {
 		file = zoneFiles(s.Map)[1]
 	}
 	hash := placeHash(c.p.ID, file, placeID(s, o.ID, "actor"))
@@ -227,8 +260,8 @@ func (c *compiler) furnish(s *core.Scene, o *core.Object, loose bool) bool {
 	for _, m := range x.Mats {
 		lit = lit || m.Baked
 	}
-	if !lit {
-		return false
+	if !lit || done {
+		return false, done
 	}
 	mid := geom.Rotate(geom.V3(o.Rotation), geom.V3{x.Mid[0] * o.Scale[0], x.Mid[1] * o.Scale[1], x.Mid[2] * o.Scale[2]})
 	p := litPlace{hash: hash, actor: o.Actor, s: x}
@@ -236,7 +269,7 @@ func (c *compiler) furnish(s *core.Scene, o *core.Object, loose bool) bool {
 		p.at[k] = o.Position[k] + mid[k]
 	}
 	g.lit = append(g.lit, p)
-	return true
+	return true, false
 }
 
 // bounds is how far a zone's map reaches from its middle: as the game's own, something its cells of light fit in.
