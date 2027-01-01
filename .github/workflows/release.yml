@@ -29,6 +29,7 @@ jobs:
       - run: cd web && npm ci
       - run: sh build.sh
       - run: go vet ./internal/update && go test ./internal/update ./internal/geom ./internal/n3ds ./internal/server ./internal/core
+      - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "Build OOT Studio.exe" ./cmd/builder
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,4 +38,4 @@ jobs:
           if gh release view "v$v" >/dev/null 2>&1; then echo "v$v is published already"; exit 0; fi
           cp "OOT Studio.exe" OOT-Studio.exe && gzip -9 -k OOT-Studio.exe
           awk -v h="## New in $v" '$0==h{on=1;next} /^## /{on=0} on' README.md | sed 's/\*\*//g' > notes.md
-          gh release create "v$v" OOT-Studio.exe.gz OOT-Studio.exe --title "OOT Studio $v" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "v$v" OOT-Studio.exe.gz OOT-Studio.exe "Build OOT Studio.exe" --title "OOT Studio $v" --notes-file notes.md --target "$GITHUB_SHA"

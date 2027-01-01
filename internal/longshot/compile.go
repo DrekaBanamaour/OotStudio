@@ -47,8 +47,9 @@ var liveTS []byte
 
 type prop struct {
 	ID        string            `json:"id"`
-	Mesh      string            `json:"mesh"`
-	Textures  map[string]string `json:"textures"`
+	Mesh      string            `json:"mesh,omitempty"`
+	Textures  map[string]string `json:"textures,omitempty"`
+	Worn      *worn             `json:"worn,omitempty"` // in place of textures: fast.go
 	Collision string            `json:"collision"`
 	Material  string            `json:"material,omitempty"`
 }
@@ -121,6 +122,7 @@ const propRange = 400
 
 // look is what a compile asks of the player's game.
 type look struct {
+	slow    bool                                     // leave the packing of pictures to Longshot
 	raw     func(name string) ([]byte, error)        // one of the game's files as it is, unpacked
 	texture func(name string) (string, error)        // a file of one of the game's textures
 	surface func(name string) (phive.Surface, error) // what a physics material is in a collision file
@@ -164,6 +166,7 @@ type compiler struct {
 	pageOps, flagOps    []string
 	visits              []string        // the zones' maps, for the game's list of places visited
 	used                map[string]bool // the places the project's scenes are in, by their maps' name without the age
+	gears               any             // the items, for what they name
 	seats               int             // how many of mapSeats are taken or passed over
 
 	noLogo bool                // the title screen without the game's logo
@@ -291,7 +294,7 @@ func (c *compiler) solid(mesh *geom.Mesh, tex map[string]string, collision, phys
 	id := "P" + short(b, t, []byte(collision), []byte(physics))
 	if !c.known[id] {
 		c.known[id] = true
-		c.props = append(c.props, prop{id, f, tex, collision, physics})
+		c.props = append(c.props, prop{ID: id, Mesh: f, Textures: tex, Collision: collision, Material: physics})
 	}
 	return id
 }
@@ -808,6 +811,8 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		if len(c.talks) > 0 {
 			c.files["src/content.ts"] = append(append(c.files["src/content.ts"], "// (texts in the game's own window"...), talks...)
 		}
+		c.gears = items
+		c.quick()
 		c.files["data/content.json"] = []byte(js(map[string]any{"props": c.props, "solids": append([]solids{}, c.solids...), "places": c.places, "items": append([]*gear{}, items...), "aliases": append([]alias{}, c.aliases...), "talks": append([]talk{}, c.talks...), "music": c.music, "notes": append([]note{}, c.notes...)}) + "\n")
 	}
 	names := []string{}

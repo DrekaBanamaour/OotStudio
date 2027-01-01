@@ -43,14 +43,17 @@ func TestImports(t *testing.T) {
 		t.Fatalf("%+v", rep.Problems)
 	}
 	var c struct {
-		Props []struct{ Textures map[string]string }
+		Props []struct {
+			Textures map[string]string
+			Worn     *worn
+		}
 	}
 	if err := json.Unmarshal(files["data/content.json"], &c); err != nil {
 		t.Fatal(err)
 	}
 	worn := false
 	for _, x := range c.Props {
-		worn = worn || x.Textures["normal"] != "" && x.Textures["normal"] == x.Textures["basecolor"]
+		worn = worn || x.Worn != nil || x.Textures["normal"] != "" && x.Textures["normal"] == x.Textures["basecolor"]
 	}
 	if !worn {
 		t.Errorf("no relief: %s", files["data/content.json"])

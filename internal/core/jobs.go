@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
@@ -64,6 +65,9 @@ func (j *Jobs) Run(kind, key string, f func(ctx context.Context, say func(string
 		st := o.State
 		j.mu.Unlock()
 		close(o.done)
+		if o.Seconds > 1 {
+			go debug.FreeOSMemory()
+		}
 		j.s.Emit("job", "", map[string]any{"id": id, "kind": kind, "state": st, "error": o.Error})
 	}()
 	return o

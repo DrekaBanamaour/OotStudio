@@ -32,7 +32,7 @@ func TestSwap(t *testing.T) {
 		must(os.WriteFile(filepath.Join(d, "fresh"), []byte("new"), 0o644))
 		started := ""
 		u := New(exe, root, "1.0.0", func(p string) error { started = p; return nil })
-		must(u.swap(filepath.Join(d, "fresh")))
+		must(u.Swap(filepath.Join(d, "fresh")))
 		to := filepath.Join(d, "OOT Studio.exe")
 		if b, _ := os.ReadFile(to); string(b) != "new" || started != to {
 			t.Error(running, string(b), started)

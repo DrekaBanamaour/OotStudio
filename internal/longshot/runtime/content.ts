@@ -2,8 +2,8 @@
 import content from "longshot/content";
 import files from "longshot/files";
 
-interface Prop { id: string; mesh: string; textures: { basecolor: string; normal?: string; roughness?: string; metallic?: string };
-  collision: "box" | "none"; material?: string }
+interface Prop { id: string; mesh?: string; textures?: { basecolor: string; normal?: string; roughness?: string; metallic?: string };
+  collision: "box" | "none"; material?: string; worn?: { gltf: string; wears: { [suffix: string]: string } } }
 interface Place { id: string; map: string; age: "child" | "adult"; layer: "dynamic" | "static"; actor?: string; prop?: string;
   position: [number, number, number]; rotation: [number, number, number]; scale?: [number, number, number];
   params?: { [key: string]: never }; createRange?: number }
@@ -21,8 +21,13 @@ for (const g of data.items ?? []) {
   else if (g.change) content.changeActor({ ...g.change, ...model } as Parameters<typeof content.changeActor>[0]);
   for (const [label, text] of g.texts ?? []) content.text({ file: "ActorMsg/PouchContent.msbt", label, text });
 }
-for (const p of data.props)
-  names.set(p.id, content.prop(p as Parameters<typeof content.prop>[0]));
+// (what only shows wears textures the studio packed before, files of the mod's: the game starts without packing them)
+const BASE = "Obj_LonLon_Obstacle_A_01", WOOD = "CmnTex_Wood_LonLon_WoodenBox_A_01_";
+for (const { worn, ...p } of data.props) {
+  if (!worn) { names.set(p.id, content.prop(p as Parameters<typeof content.prop>[0])); continue; }
+  const model = content.model({ id: `G${p.id.slice(1)}`, gltf: worn.gltf, from: BASE, wears: `${WOOD}Alb`, gameTextures: Object.fromEntries(Object.entries(worn.wears).map(([k, v]) => [WOOD + k, v])) } as unknown as Parameters<typeof content.model>[0]);
+  names.set(p.id, content.actor({ id: p.id, from: BASE, model, remove: ["PhysicsRef", "NavMeshObjectRef"] } as unknown as Parameters<typeof content.actor>[0]));
+}
 // (sloped ground: the game's own convex solids in a plain object's physics)
 for (const s of data.solids ?? [])
   names.set(s.id, content.actor(s as Parameters<typeof content.actor>[0]));

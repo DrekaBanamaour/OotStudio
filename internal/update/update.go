@@ -248,7 +248,7 @@ func (u *Updater) install(ctx context.Context, url, sum string, size int64, v st
 	if err := unpack(pack, fresh); err != nil {
 		return err
 	}
-	return u.swap(fresh)
+	return u.Swap(fresh)
 }
 
 func unpack(from, to string) error {
@@ -284,8 +284,8 @@ func unpack(from, to string) error {
 	return nil
 }
 
-// swap puts a new program in place of this one. A program that runs cannot be written over, but it can be moved.
-func (u *Updater) swap(fresh string) error {
+// Swap puts a new program in place of this one. A program that runs cannot be written over, but it can be moved.
+func (u *Updater) Swap(fresh string) error {
 	to, prev := u.place(), filepath.Join(u.Root, "previous")
 	if err := os.MkdirAll(prev, 0o755); err != nil {
 		return err

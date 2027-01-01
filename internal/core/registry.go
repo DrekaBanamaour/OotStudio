@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"runtime/debug"
 	"sort"
 	"strings"
 )
@@ -159,8 +160,14 @@ func (s *Studio) Do(ctx context.Context, by, name string, raw json.RawMessage) (
 			out, err = nil, Errf("internal", "%s failed: %v", name, r)
 		}
 	}()
+	if heavy[name] {
+		defer func() { go debug.FreeOSMemory() }()
+	}
 	return o.run(ctx, &Call{S: s, By: by}, raw)
 }
+
+// heavy operations hold a whole mod while they work, hundreds of megabytes: it is given back to the PC at once.
+var heavy = map[string]bool{"project_build": true, "project_export": true, "playtest_start": true, "playtest_apply": true}
 
 type none struct{}
 

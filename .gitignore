@@ -2,6 +2,6 @@
 /Zone-parts.exe
 /data/
 /web/node_modules/
-/web/dist/
+/Build OOT Studio.exe
 /native/build/
 *.gz

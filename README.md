@@ -56,7 +56,16 @@ a whole is therefore under the GPL too, should you give it to others.
 
 ## Building
 
-`build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one. `build.bat` builds it on Windows with the window of before.
+**On your PC**: open `Build OOT Studio.exe` (in the [releases](https://github.com/DrekaBanamaour/OotStudio/releases)) in the studio's folder. The first time it also fetches Go and a C++ compiler, about 145 MB, into `%LOCALAPPDATA%\OOTStudioBuild`; after that only what changed is built. `"Build OOT Studio.exe" -source <folder>` builds a copy of the source you changed yourself.
+
+`build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
+
+## New in 1.2.0
+- **Playtests start much faster.** The studio packs the textures of your ground, buildings and models itself, on all of the PC's cores, each one once, and keeps them for the next time. Longshot used to do it as the game started, one after another: more than a second a piece, minutes for a large area. Options has a switch for it, should something of yours look wrong in the game.
+- **Build OOT Studio.exe** builds the studio on your own PC: open it, and it fetches the newest source from here, builds it, puts it in place and opens it.
+
+## New in 1.1.2
+- The memory a build or a playtest's start needs (a whole mod, hundreds of megabytes) goes back to the PC as soon as it is done, instead of staying with the studio.
 
 ## New in 1.1.1
 - Files left over from adding music and models are cleared away by themselves after two days. They had grown to hundreds of megabytes.

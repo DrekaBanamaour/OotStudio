@@ -176,7 +176,7 @@ func (a *Adapter) build(ctx context.Context, p *core.Project, scenes []*core.Sce
 		return nil, err
 	}
 	zw := a.zoneWay()
-	files, rep := compile(p, scenes, projectDir(dir), maps, start, release, look{raw: func(n string) ([]byte, error) {
+	files, rep := compile(p, scenes, projectDir(dir), maps, start, release, look{slow: a.slow(), raw: func(n string) ([]byte, error) {
 		got, bad := a.Extract(ctx, n)
 		return got[n], bad[n]
 	}, texture: func(n string) (string, error) {

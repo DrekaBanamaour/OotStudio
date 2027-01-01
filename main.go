@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,7 +39,7 @@ import (
 //go:embed all:web/dist
 var web embed.FS
 
-const version = "1.1.1"
+const version = "1.2.0"
 
 // The port agents are told of; another is taken only when some other program has it.
 const usualPort = 47820
@@ -67,6 +68,7 @@ func main() {
 	songs := flag.Bool("song-test", false, "play a new song on the ocarina in the running game, and show it a map picture of the studio's; writes data/songtest/report.txt")
 	gameLooks := flag.Bool("game-look", false, "write down how the game keeps its songs and its map pictures, in data/gamelook/report.txt; starts no game")
 	flag.Parse()
+	debug.SetGCPercent(50)
 	exe, _ := os.Executable()
 	if *data == "" {
 		*data = filepath.Join(filepath.Dir(exe), "data")

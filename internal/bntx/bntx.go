@@ -13,6 +13,8 @@ import (
 const (
 	RGBA8     = 0x0B01
 	RGBA8SRGB = 0x0B06
+	BC7       = 0x2001 // packed: WritePacked
+	BC7SRGB   = 0x2006
 )
 
 var le = binary.LittleEndian
@@ -114,6 +116,49 @@ func Write(name string, format uint32, w, h int, rgba []byte, mips bool) ([]byte
 		}
 	}
 	return file(name, format, w, h, lay, bh, data), nil
+}
+
+// WritePacked makes a file of a picture in BC7 with its smaller levels, each packed by pack. channels says where each
+// channel is read from, as Info has them.
+func WritePacked(name string, srgb bool, channels [4]byte, w, h int, rgba []byte, pack func(px []byte, w, h int) []byte) ([]byte, error) {
+	if w < 1 || h < 1 || w > 8192 || h > 8192 || len(rgba) != w*h*4 {
+		return nil, errSize(w, h, len(rgba))
+	}
+	if len(name) < 1 || len(name) > 127 {
+		return nil, fmt.Errorf("a texture's name is 1 to 127 bytes")
+	}
+	format := uint32(BC7)
+	if srgb {
+		format = BC7SRGB
+	}
+	levels := 1
+	for levels < 15 && (w>>levels != 0 || h>>levels != 0) {
+		levels++
+	}
+	bh := height(format, h)
+	lay, total := layout(format, w, h, levels, bh)
+	data := make([]byte, total)
+	img, iw, ih := rgba, w, h
+	for i, l := range lay {
+		if i > 0 {
+			img = halve(img, iw, ih, srgb)
+			iw, ih = l.w, l.h
+		}
+		cols, rows := up(l.w, 4), up(l.h, 4)
+		b, pitch, out := pack(img, l.w, l.h), up(cols*16, 64), data[l.at:l.at+l.size]
+		for y := 0; y < rows; y++ {
+			for x := 0; x < cols; x++ {
+				copy(out[place(x*16, y, 1<<l.bh, pitch):], b[16*(y*cols+x):][:16])
+			}
+		}
+	}
+	f := file(name, format, w, h, lay, bh, data)
+	o, err := Read(f)
+	if err != nil {
+		return nil, err
+	}
+	copy(f[o.channelsAt:], channels[:])
+	return f, nil
 }
 
 // halve makes the next smaller level: each pixel the mean of four, colour weighed by alpha so that nothing of a clear
@@ -300,6 +345,7 @@ type Info struct {
 	BlockHeight   int
 	Channels      [4]byte // where each channel is read from: 2 red, 3 green, 4 blue, 5 alpha, 0 none, 1 full
 	data          int
+	channelsAt    int
 }
 
 // Read says what a file's first picture is like.
@@ -328,7 +374,7 @@ func Read(b []byte) (Info, error) {
 		return o, bad
 	}
 	o = Info{string(b[no+2 : no+2+l]), le.Uint32(t[0x1C:]), int(le.Uint32(t[0x24:])), int(le.Uint32(t[0x28:])), int(le.Uint16(t[0x16:])), int(le.Uint32(t[0x34:])),
-		[4]byte(t[0x58:0x5C]), int(le.Uint64(b[mips:]))}
+		[4]byte(t[0x58:0x5C]), int(le.Uint64(b[mips:])), int(p) + 0x58}
 	return o, nil
 }
 
