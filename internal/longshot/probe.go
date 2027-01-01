@@ -19,6 +19,33 @@ import (
 
 const probeCell = 64.0
 
+// probeMost is how many cells a zone's grid has at most. The game's own maps, all on 64 m cells, have 330 at the most
+// (Death Mountain Trail; Hyrule Field has 324), and a grid far past that brings the game down as the map loads.
+const probeMost = 320
+
+// probeGrid is the grid over lo to hi: where it begins and how many cells it is each way. What is too large for one loses
+// its height first, from the top, then its far sides.
+func probeGrid(lo, hi core.Vec3) (o [3]float64, n [3]int) {
+	for i := range o {
+		n[i] = max(1, int(math.Ceil((hi[i]-lo[i]+8)/probeCell)))
+	}
+	for n[0]*n[1]*n[2] > probeMost {
+		switch {
+		case n[1] > 3:
+			n[1]--
+		case n[0] >= n[2]:
+			n[0]--
+		default:
+			n[2]--
+		}
+	}
+	for i := range o {
+		o[i] = math.Floor((lo[i]+hi[i])/2 - float64(n[i])*probeCell/2)
+	}
+	o[1] = math.Floor(lo[1] - 4)
+	return o, n
+}
+
 func half(v float64) uint16 {
 	f := math.Float32bits(float32(v))
 	s, e, m := uint16(f>>16&0x8000), int(f>>23&255)-112, f&0x7fffff
@@ -42,12 +69,7 @@ func half(v float64) uint16 {
 // probes writes a zone's: lo and hi bound what is in it.
 func probes(lo, hi core.Vec3, height func(x, z float64) (float64, bool), tone func(x, z float64) [3]float64) (meta, resident []byte) {
 	le := binary.LittleEndian
-	var o [3]float64
-	var n [3]int
-	for i := range o {
-		o[i] = math.Floor((lo[i]-16)/probeCell) * probeCell
-		n[i] = max(1, int(math.Ceil((hi[i]+16-o[i])/probeCell)))
-	}
+	o, n := probeGrid(lo, hi)
 	cells := n[0] * n[1] * n[2]
 	u := func(b []byte, v ...uint32) []byte {
 		for _, x := range v {
@@ -138,7 +160,11 @@ func probes(lo, hi core.Vec3, height func(x, z float64) (float64, bool), tone fu
 
 // light writes a zone's probes over all that is in it.
 func (c *compiler) light(s *core.Scene, base string) {
-	lo, hi := core.Vec3{-64, -16, -64}, core.Vec3{64, 48, 64}
+	// (over the land, where there is one: woods and hills beyond it are only looked at, and would make the grid huge)
+	lo, hi, landed := core.Vec3{-64, -16, -64}, core.Vec3{64, 48, 64}, false
+	for _, o := range s.Objects {
+		landed = landed || o.Kind == core.KindTerrain && o.Terrain != nil
+	}
 	type land struct {
 		f  *terrain.Field
 		at core.Vec3
@@ -166,6 +192,9 @@ func (c *compiler) light(s *core.Scene, base string) {
 			ls = append(ls, w)
 			grow(core.Vec3{o.Position[0] - f.SizeX()/2, o.Position[1] + o.Terrain.Low, o.Position[2] - f.SizeZ()/2})
 			grow(core.Vec3{o.Position[0] + f.SizeX()/2, o.Position[1] + o.Terrain.High + 20, o.Position[2] + f.SizeZ()/2})
+			continue
+		}
+		if landed {
 			continue
 		}
 		grow(o.Position)

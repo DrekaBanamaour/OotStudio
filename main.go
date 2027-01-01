@@ -39,7 +39,7 @@ import (
 //go:embed all:web/dist
 var web embed.FS
 
-const version = "1.2.1"
+const version = "1.2.2"
 
 // The port agents are told of; another is taken only when some other program has it.
 const usualPort = 47820

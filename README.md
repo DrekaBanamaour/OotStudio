@@ -60,6 +60,9 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.2.2
+- **Fixed: the game crashed on entering a large area of your own.** The light the studio makes for an area was laid over everything in it, far hills included: 25,456 cells for Termina Field, where the game's own largest map has 330. It is laid over the land now, and never past what the game's own maps use.
+
 ## New in 1.2.1
 - Building is much faster too: each material's pictures are made once a build, on all cores, not again for every object that wears it. A field of 950 objects went from over three minutes to 13 seconds.
 

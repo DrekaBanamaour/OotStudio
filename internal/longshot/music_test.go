@@ -47,3 +47,23 @@ func TestProbes(t *testing.T) {
 		t.Errorf("sky %x up %x, want about %x and %x", a, b, half(1.7725), half(1.535))
 	}
 }
+
+// A grid far larger than any of the game's own brought the game down as the map loaded.
+func TestProbeGridSize(t *testing.T) {
+	for _, c := range []struct{ lo, hi core.Vec3 }{
+		{core.Vec3{-280, -19.2, -250}, core.Vec3{280, 117.5, 250}}, // Termina Field's land
+		{core.Vec3{-960, -60, -1210}, core.Vec3{1390, 950, 1500}},
+		{core.Vec3{-5000, 0, -10}, core.Vec3{5000, 3000, 10}},
+		{core.Vec3{0, 0, 0}, core.Vec3{1, 1, 1}},
+	} {
+		o, n := probeGrid(c.lo, c.hi)
+		if k := n[0] * n[1] * n[2]; k < 1 || k > probeMost {
+			t.Errorf("%v to %v: %v cells", c.lo, c.hi, n)
+		}
+		t.Log(o, n)
+	}
+	o, n := probeGrid(core.Vec3{-280, -19.2, -250}, core.Vec3{280, 117.5, 250})
+	if o[0] > -280 || o[2] > -250 || o[1] > -19.2 || o[0]+float64(n[0])*64 < 280 || o[2]+float64(n[2])*64 < 250 || o[1]+float64(n[1])*64 < 117.5 {
+		t.Errorf("the land is not all inside: %v %v", o, n)
+	}
+}
