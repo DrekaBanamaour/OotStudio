@@ -60,6 +60,11 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.2.8
+- **An area's ground is the game's own kind of ground.** The studio wrote one picture for each 40 metres of it, soft close up. It writes a terrain scene now, as Hyrule Field is one (TerrainArc): heights, and which of the game's ninety grounds lie where, up to four mixed at a place. Grass, sand, snow, soil and rock are the game's, as sharp as in its own fields. terrain_drawn goes back to the studio's.
+- **Link swims.** Water of Hyrule Field's kind (Obj_WaterPlane_Field_A_01) laid in an area of yours has a body of water under it.
+- **scene_raise** lifts a whole scene at once: the game's ground ends at height 0, and its air is as thick as it should be at about 150.
+
 ## New in 1.2.7
 - **The game's rocks, stumps, fallen trees and houses in an area of yours are objects of the studio's in a playtest**, of the same shape and textures, lit as the rest of the studio's are. Baked light made for an area is not taken by the game, and they stayed black in the shade. A rock's stone, grass and hollows are painted into one picture the first time, which takes a while once. A mod to share keeps the game's own objects.
 - **No more playtests without music.** One started while a track was still being made again named files that were gone. It waits for them now.

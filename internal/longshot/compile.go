@@ -464,6 +464,7 @@ func (c *compiler) object(s *core.Scene, o *core.Object) {
 			l.Scale = &sc
 		}
 		if s.Zone != nil {
+			c.swim(s, o)
 			var done bool
 			if l.Bakeable, done = c.furnish(s, o, !zone); done {
 				return

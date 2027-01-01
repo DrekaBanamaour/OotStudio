@@ -107,6 +107,8 @@ type ground struct {
 	low    float64
 	lit    []litPlace     // what its baked light has a place for
 	near   map[[2]int]int // by 50 m cell, which of placed has its loose boxes
+	waters []phive.Water
+	tera   string // the game's own kind of ground, by its name (tera.go)
 }
 
 func zoneFiles(m string) []string {
@@ -173,14 +175,19 @@ func (c *compiler) ownGround(s *core.Scene, o *core.Object, f *terrain.Field, ch
 	for i, n := range names {
 		bodies[i] = *by[n]
 	}
+	c.hold(s, o.ID, middleOf(chunks), bodies)
+	return nil
+}
+
+// middleOf is the key of a terrain's middle chunk, whose placement the whole ground is solid as.
+func middleOf(chunks []terrain.Chunk) string {
 	mid, near := 0, math.Inf(1)
 	for i, ch := range chunks {
 		if r := math.Hypot(ch.Mid[0], ch.Mid[2]); r < near {
 			mid, near = i, r
 		}
 	}
-	c.hold(s, o.ID, "ground"+strconv.Itoa(mid), bodies)
-	return nil
+	return "ground" + strconv.Itoa(mid)
 }
 
 // solidMesh is a model's faces, placed, as a zone's solid.
@@ -439,6 +446,12 @@ func (c *compiler) zone(s *core.Scene, spawn core.Vec3) error {
 			param[k] = uint32(v)
 		}
 	}
+	if g.tera != "" {
+		param["TerrainSceneName"] = g.tera
+		if v, ok := like["TerrainSceneCategoryForBake"].(float64); ok {
+			param["TerrainSceneCategoryForBake"] = uint32(v)
+		}
+	}
 	param["BaseLocation"] = locationFile(locationOf(s.Map))
 	if t, ok := like["WorldMapLocationType"].(float64); ok { // (where on the world map: where the map it is like is)
 		param["WorldMapLocationType"] = uint32(t)
@@ -489,7 +502,7 @@ func (c *compiler) zone(s *core.Scene, spawn core.Vec3) error {
 			arrive(arrivalName(o), o.Position, o.Rotation[1])
 		}
 	}
-	solid, err := phive.Compound(s.Map, first, g.placed, nil)
+	solid, err := phive.Compound(s.Map, first, g.placed, g.waters)
 	if err != nil {
 		return err
 	}

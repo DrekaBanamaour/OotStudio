@@ -215,8 +215,9 @@ type Terrain struct {
 	Low    float64        `json:"low"`  // its lowest and highest height, from its position
 	High   float64        `json:"high"`
 	Layers []TerrainLayer `json:"layers"`
-	Detail int            `json:"detail"` // texels a side of each chunk's texture
-	Solid  string         `json:"solid"`  // mesh, solids, boxes or none
+	Detail int            `json:"detail"`          // texels a side of each chunk's texture
+	Solid  string         `json:"solid"`           // mesh, solids, boxes or none
+	Drawn  string         `json:"drawn,omitempty"` // studio: as the studio paints it, not as the game's own ground
 	Check  *TerrainCheck  `json:"check,omitempty"`
 }
 

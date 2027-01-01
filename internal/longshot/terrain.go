@@ -42,11 +42,18 @@ func (c *compiler) terrain(s *core.Scene, o *core.Object) {
 		c.problem("error", o.ID, "%s: %v", o.Name, err)
 		return
 	}
+	chunks := f.Chunks()
+	if c.gameGround(s, o, f) {
+		if err := c.ownGround(s, o, f, chunks); err != nil {
+			c.problem("error", o.ID, "%s: its collision: %v", o.Name, err)
+		}
+		c.speck(s, o.ID, middleOf(chunks), o.Position)
+		return
+	}
 	layers, key, ok := c.ground(o)
 	if !ok {
 		return
 	}
-	chunks := f.Chunks()
 	at := func(ch terrain.Chunk) core.Vec3 {
 		return core.Vec3{o.Position[0] + ch.Mid[0], o.Position[1] + ch.Mid[1], o.Position[2] + ch.Mid[2]}
 	}

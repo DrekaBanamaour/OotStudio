@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -193,6 +194,110 @@ func init() {
 				return nil, err
 			}
 			return summary(t.P, s), nil
+		})
+	})
+	op("scene_raise", 0, "Lifts a whole scene by so many metres, everything in it alike: its ground, objects, spawn, far woods, and the cutscenes and events in it. An area of the project's own has the game's own kind of ground only above height 0, and its air is as thick as Hyrule Field's at Hyrule Field's height, about 150.", func(_ context.Context, c *Call, in struct {
+		sceneRef
+		By float64 `json:"by" req:"1" doc:"Metres up; below 0 down."`
+	}) (any, error) {
+		if !finite(Vec3{in.By}) || math.Abs(in.By) > 1000 {
+			return nil, Errf("bad_argument", "by: -1000 to 1000")
+		}
+		return c.S.Edit(c.By, "Lift the scene", func(t *Tx) (any, error) {
+			s, err := t.Scene(in.Scene)
+			if err != nil {
+				return nil, err
+			}
+			up := func(v float64) float64 { return math.Round((v+in.By)*1e4) / 1e4 }
+			l := make([]*Object, len(s.Objects))
+			for i, o := range s.Objects {
+				x := *o
+				x.Position[1] = up(x.Position[1])
+				l[i] = &x
+			}
+			s.Objects = l
+			s.Spawn.Position[1] = up(s.Spawn.Position[1])
+			steps := func(l []*Step) []*Step {
+				out := make([]*Step, len(l))
+				for i, x := range l {
+					y := *x
+					if y.At != nil {
+						v := *y.At
+						v[1] = up(v[1])
+						y.At = &v
+					}
+					out[i] = &y
+				}
+				return out
+			}
+			for i, x := range t.P.Cutscenes {
+				if x.Scene != s.ID {
+					continue
+				}
+				y := *x
+				y.Keys = append([]CamKey(nil), x.Keys...)
+				for k := range y.Keys {
+					y.Keys[k].Eye[1], y.Keys[k].Look[1] = up(y.Keys[k].Eye[1]), up(y.Keys[k].Look[1])
+				}
+				y.Cues = steps(x.Cues)
+				t.P.Cutscenes[i] = &y
+			}
+			for i, x := range t.P.Events {
+				if x.Scene == s.ID {
+					y := *x
+					y.Do = steps(x.Do)
+					t.P.Events[i] = &y
+				}
+			}
+			if s.Zone != nil && s.Zone.Woods != "" {
+				b, err := os.ReadFile(filepath.Join(t.s.dir, filepath.FromSlash(s.Zone.Woods)))
+				if err != nil {
+					return nil, err
+				}
+				var out strings.Builder
+				for _, line := range strings.Split(string(b), "\n") {
+					w := strings.Fields(line)
+					if len(w) < 3 {
+						continue
+					}
+					v, err := strconv.ParseFloat(w[1], 64)
+					if err != nil {
+						return nil, err
+					}
+					w[1] = strconv.FormatFloat(up(v), 'f', 2, 64)
+					out.WriteString(strings.Join(w, " ") + "\n")
+				}
+				z := *s.Zone
+				sum := sha256.Sum256([]byte(out.String()))
+				z.Woods = "woods/" + hex.EncodeToString(sum[:6]) + ".txt"
+				if err := os.WriteFile(filepath.Join(t.s.dir, filepath.FromSlash(z.Woods)), []byte(out.String()), 0o644); err != nil {
+					return nil, err
+				}
+				s.Zone = &z
+			}
+			return map[string]any{"objects": len(l), "spawn": s.Spawn.Position}, nil
+		})
+	})
+	op("terrain_drawn", 0, "How an area's ground is drawn: game, as the game's own fields are, with its own grounds (grass, sand, snow, soil, rock) close up and blended; studio, one picture for each part, painted by the studio. Game is taken by itself where the layers are all of the game's textures and the ground is above height 0.", func(_ context.Context, c *Call, in struct {
+		terrainRef
+		Drawn string `json:"drawn" req:"1" enum:"game,studio"`
+	}) (any, error) {
+		return c.S.Edit(c.By, "Draw the ground", func(t *Tx) (any, error) {
+			s, err := t.Scene(in.Scene)
+			if err != nil {
+				return nil, err
+			}
+			o, err := findTerrain(s, in.Terrain)
+			if err != nil {
+				return nil, err
+			}
+			g := *o.Terrain
+			g.Drawn = ""
+			if in.Drawn == "studio" {
+				g.Drawn = "studio"
+			}
+			o.Terrain = &g
+			return map[string]any{"drawn": in.Drawn}, nil
 		})
 	})
 	op("zone_woods", 0, "Far woods of a zone: the game's own distant trees, which face the camera and cost next to nothing, by the thousand, for hills Link does not reach. Takes all of them anew; an empty list takes them away. Within 1000 m of the middle.", func(_ context.Context, c *Call, in struct {

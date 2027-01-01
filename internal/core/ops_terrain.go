@@ -810,16 +810,16 @@ func init() {
 			return map[string]any{"set": n}, nil
 		})
 	})
-	op("terrain_water", 0, "Lays one of the game's own water surfaces over a place, sized to it, at a height: a lake or a stretch of river. It is drawn as the game draws water; Link wades through it on the ground below, for the game's swimming needs a water volume this version of the engine takes from no mod.", func(ctx context.Context, c *Call, in struct {
+	op("terrain_water", 0, "Lays one of the game's own water surfaces over a place, sized to it, at a height: a lake or a stretch of river. In an area of the project's own Link swims in it where it is deep enough; in a map of the game's he wades on the ground below.", func(ctx context.Context, c *Call, in struct {
 		sceneRef
 		Position Vec3    `json:"position" req:"1" doc:"The world position of the surface's middle."`
 		Size     P2      `json:"size" req:"1" doc:"Metres along x and z."`
 		Yaw      float64 `json:"yaw"`
-		Actor    string  `json:"actor" doc:"The game's water actor; Land_ShallowWaterPlane_A_01 when left out."`
+		Actor    string  `json:"actor" doc:"The game's water actor; Obj_WaterPlane_Field_A_01, Hyrule Field's, when left out. Land_ShallowWaterPlane_A_01 is a puddle: nothing to swim in."`
 		Name     string  `json:"name"`
 	}) (any, error) {
 		if in.Actor == "" {
-			in.Actor = "Land_ShallowWaterPlane_A_01"
+			in.Actor = "Obj_WaterPlane_Field_A_01"
 		}
 		if !finite(in.Position) || !finite2(in.Size) || in.Size[0] <= 0 || in.Size[1] <= 0 {
 			return nil, Errf("bad_argument", "position: finite; size: above 0")

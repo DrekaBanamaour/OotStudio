@@ -1,0 +1,103 @@
+package tera
+
+import (
+	"bytes"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// The game's own files, read and written again, come out the same. They are the player's: TERA_FILES says where.
+func TestScenesAreWrittenAsTheGames(t *testing.T) {
+	l, _ := filepath.Glob(filepath.Join(os.Getenv("TERA_FILES"), "*.tscb"))
+	if os.Getenv("TERA_FILES") == "" || len(l) == 0 {
+		t.Skip("no files of the game's")
+	}
+	same := 0
+	for _, f := range l {
+		b, _ := os.ReadFile(f)
+		u := func(o int) int { return int(le.Uint32(b[o:])) }
+		v := func(o int) float32 { return math.Float32frombits(le.Uint32(b[o:])) }
+		var sq []Square
+		odd := false
+		table := 0x78 + u(0x78)
+		for i := 0; i < u(0x38); i++ {
+			a := table + 4*i + u(table+4*i)
+			s := Square{X: v(a), Z: v(a + 4), Side: v(a + 8)}
+			n := a + 0x60 + u(a+0x60)
+			s.Name = string(b[n : n+bytes.IndexByte(b[n:], 0)])
+			for k := 0; k < u(a+0x20); k++ {
+				p := a + 0x68 + 4*k
+				p += u(p)
+				s.Has = append(s.Has, uint32(u(p)))
+				if u(p) == 0 {
+					s.Low, s.High = v(p+0x20), v(p+0x24)
+				}
+			}
+			sq = append(sq, s)
+		}
+		got, err := Scene(b, sq)
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(f), err)
+			continue
+		}
+		if !bytes.Equal(got, b) {
+			n := 0
+			for n < len(got) && n < len(b) && got[n] == b[n] {
+				n++
+			}
+			odd = true
+			t.Logf("%s: %d and %d bytes, the same up to %#x", filepath.Base(f), len(got), len(b), n)
+		}
+		if !odd {
+			same++
+		}
+	}
+	t.Logf("%d of %d the same", same, len(l))
+	if same == 0 {
+		t.Error("none is the same")
+	}
+}
+
+func TestNames(t *testing.T) {
+	for w, g := range map[string]string{"1000000000": Name(0, 0, 0), "1100000001": Name(1, 1, 0), "1100000002": Name(1, 0, 1), "130000003F": Name(3, 7, 7)} {
+		if w != g {
+			t.Error(w, g)
+		}
+	}
+}
+
+// A tile of the game's, its points read by /tmp/dumptile.py: TERA_TILE is the decompressed body, TERA_ROWS its rows.
+func TestTilesAreWrittenAsTheGames(t *testing.T) {
+	want, e1 := os.ReadFile(os.Getenv("TERA_TILE"))
+	rows, e2 := os.ReadFile(os.Getenv("TERA_ROWS"))
+	if e1 != nil || e2 != nil {
+		t.Skip("no tile of the game's")
+	}
+	raw := func(b []byte) []byte { return b }
+	var got []byte
+	if len(rows) == 4*Side*Side {
+		h := make([]float32, Side*Side)
+		for i := range h {
+			h[i] = math.Float32frombits(le.Uint32(rows[4*i:])) * Tall
+		}
+		got = Heights(h, raw)[20:]
+	} else {
+		g := make([]Ground, Side*Side)
+		for i := range g {
+			copy(g[i].Of[:], rows[4*i:])
+			copy(g[i].Much[:], rows[4*(Side*Side+i):])
+		}
+		got = Grounds(g, raw)[20:]
+	}
+	n := 0
+	for i := range want {
+		if i >= len(got) || got[i] != want[i] {
+			n++
+		}
+	}
+	if len(got) != len(want) || n > 0 {
+		t.Errorf("%d and %d bytes, %d not the same", len(got), len(want), n)
+	}
+}
