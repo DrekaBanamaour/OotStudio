@@ -60,6 +60,12 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.2.6
+- **The game's rocks, stumps and houses are no longer black in the shade.** The game was never told of the light made for an area: each of its maps has a list of the cells to load (Game/BakeSceneLayerConfig), and areas have one now.
+- **An area's music loops where its loop is set.** The loop is in the sound itself now, not timed while it plays. Tracks are made again once, by themselves, a few seconds after the project opens.
+- **It plays on under the pause menu, texts and cutscenes.** It ended there, and began again from the start.
+- **Playtests reach the title sooner.** Shaders load as the game wants them, out of the driver's cache, in place of all forty thousand before each title.
+
 ## New in 1.2.5
 - **The game's own rocks, stumps, houses and cliffs are lit in an area of yours.** They take their light from pictures baked for their map, and were black where there are none. Each area gets its own now: an open sky.
 - **They are solid too**, in the exact shape of their models: trunks, not leaves. A model of yours set to collide does the same. Very detailed ones are made a little plainer first.

@@ -48,7 +48,7 @@ type SceneMusic struct {
 
 // Key says what a track's sound is made of.
 func (t *Track) Key() string {
-	return hash8(jsonOf([]any{1, t.Source, t.Parts, t.FadeIn, t.FadeOut, t.Gain, t.Loops, t.LoopA, t.LoopB}))
+	return hash8(jsonOf([]any{2, t.Source, t.Parts, t.FadeIn, t.FadeOut, t.Gain, t.Loops, t.LoopA, t.LoopB}))
 }
 
 // Track finds one.

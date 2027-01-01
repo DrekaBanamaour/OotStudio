@@ -473,6 +473,11 @@ func (a *Adapter) PlayStart(ctx context.Context, proj *core.Project, scenes []*c
 		args = append(args, "--set", "system/skip-title:start=new")
 	}
 	args = append(args, "--set", fmt.Sprintf("system/graphics:fullscreen=%v", !opt.Windowed))
+	// (the shaders when the game first wants them, out of the driver's cache: Longshot goes back to loading all forty thousand
+	// before the title for good once a session waited long for some, as one does whose cache was emptied)
+	if !a.slow() {
+		args = append(args, "--set", "system/renderer-settings:program_load=1") // (Create)
+	}
 	run, stop := context.WithCancel(context.Background())
 	cmd, err := a.command(run, args...)
 	if err != nil {

@@ -255,6 +255,18 @@ func (c *compiler) baked(s *core.Scene) error {
 	// (the map's lamps whose light is baked, in three lists: none)
 	c.files["romfs/Bake/Light/"+s.Map+".bklight.zs"] = phive.Frame(append([]byte("BKLT\x01"), make([]byte, 15)...))
 	lit := c.grounds[s.ID].lit
+	// (the game reads the cells this names, and none when there is no such list; from how far, in metres)
+	grid := []any{}
+	for x := 0; x < int(2*r/125); x++ {
+		for z := 0; z < int(2*r/125); z++ {
+			grid = append(grid, map[string]any{"LoadDistance": 1000.0, "X": x, "Z": z})
+		}
+	}
+	b, err := phive.WriteTable(map[string]any{"Grid": grid})
+	if err != nil {
+		return err
+	}
+	c.files["romfs/Game/BakeSceneLayerConfig/"+s.Map+".game__bake__SceneLayerConfig.bgyml"] = b
 	for _, lod := range []struct {
 		tag  string
 		size float64

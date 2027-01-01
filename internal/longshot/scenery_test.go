@@ -42,6 +42,10 @@ func TestSceneryIsLitAndSolid(t *testing.T) {
 	if n := bytes.Count(files["data/content.json"], []byte(`"bakeable":true`)); n != 1 || !bytes.Contains(files["mod.toml"], []byte("content.place.bakeable")) {
 		t.Errorf("%d bakeable", n)
 	}
+	g, err := phive.Table(files["romfs/Game/BakeSceneLayerConfig/Zn012345_Valley_Child.game__bake__SceneLayerConfig.bgyml"])
+	if err != nil || len(g.(map[string]any)["Grid"].([]any)) != 64 {
+		t.Errorf("the game is not told of the cells: %v %v", g, err)
+	}
 	// reach 300: 500 each way, 8 by 8 cells; x 130 is in the sixth, z -10 in the fourth
 	n := 0
 	for f := range files {
