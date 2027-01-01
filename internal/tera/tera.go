@@ -72,6 +72,9 @@ func Heights(h []float32, frame func([]byte) []byte) []byte {
 	plain := make([]byte, 4*n)
 	was := uint32(0)
 	for i := 0; i < n; i++ {
+		if i%Side == 0 { // (each row by itself: the game reads a row that goes on from the last as garbage, and draws nothing there)
+			was = 0
+		}
 		v := le.Uint32(rows[4*i:])
 		d := v - was + 0x78
 		was = v

@@ -60,8 +60,11 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.3.0
+- **The game's own kind of ground is drawn.** A piece of it holds its heights twice, once packed for the processor, each as the difference from the one before. Every row of that starts anew from 0; the studio's went on from the row before, so the game read heights that are none and left the ground out wherever it is not at 0. Held against 32 of the game's own pieces.
+
 ## New in 1.2.9
-- **The game's own kind of ground is drawn.** Its pieces were only wrapped, not packed, 800 KB each, and the game reads them through a buffer its own, a tenth of that, fit in: it read them and drew nothing. They are packed as the game's are, and each has its light.
+- **The ground's pieces are packed as the game's are**, a tenth of the size, and each has its light.
 
 ## New in 1.2.8
 - **An area's ground is the game's own kind of ground.** The studio wrote one picture for each 40 metres of it, soft close up. It writes a terrain scene now, as Hyrule Field is one (TerrainArc): heights, and which of the game's ninety grounds lie where, up to four mixed at a place. Grass, sand, snow, soil and rock are the game's, as sharp as in its own fields. terrain_drawn goes back to the studio's.

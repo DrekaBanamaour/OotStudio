@@ -112,3 +112,26 @@ func TestPack(t *testing.T) {
 		t.Errorf("%d bytes, %x", len(b), b[:32])
 	}
 }
+
+// The processor's copy of the heights: every row starts from 0. (A tile whose rows end at another height than they start
+// at, which is every one in the middle of an area, was read as garbage.)
+func TestRowsStartAnew(t *testing.T) {
+	h := make([]float32, Side*Side)
+	for i := range h {
+		h[i] = 130 + float32(i%Side)*.3 + float32(i/Side)*.1
+	}
+	b := Heights(h, func(b []byte) []byte { return b })[20+52:]
+	const n = Side * Side
+	for y := 0; y < Side; y++ {
+		v := uint32(0)
+		for x := 0; x < Side; x++ {
+			i := y*Side + x
+			shift := uint(4 * (1 - i%2))
+			d := uint32(b[i/2]>>shift&15) | uint32(b[n/2+i/2]>>shift&15)<<4 | uint32(b[n+i])<<8 | uint32(b[2*n+i])<<16 | uint32(b[3*n+i])<<24
+			v += d - 0x78
+			if got := math.Float32frombits(v) * Tall; math.Abs(float64(got-h[i])) > .01 {
+				t.Fatalf("row %d, point %d: %v, not %v", y, x, got, h[i])
+			}
+		}
+	}
+}
