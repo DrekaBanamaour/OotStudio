@@ -78,7 +78,7 @@ export default () => { game.after(0.5, () => { glow("#ff4d00"); log.info("lights
 		}
 		ask := nothing
 		ask.worn = func(n string) (*wornLook, error) {
-			return &wornLook{Model: n + "." + n, Shapes: []shape{{"Body__Mt_Body_" + n, "Mt_Body_" + n, 900}, {"Grip__Mt_Grip", "Mt_Grip", 20}}, Textures: map[string]bool{"Mt_Body_" + n + "_Alb": true, "Mt_Body_" + n + "_Nrm": true}}, nil
+			return &wornLook{Model: n + "." + n, Shapes: []shape{{Name: "Body__Mt_Body_" + n, Material: "Mt_Body_" + n, Vertices: 900}, {Name: "Grip__Mt_Grip", Material: "Mt_Grip", Vertices: 20}}, Textures: map[string]bool{"Mt_Body_" + n + "_Alb": true, "Mt_Body_" + n + "_Nrm": true}}, nil
 		}
 		ask.slots = func() (map[string]string, error) {
 			return map[string]string{"Item_Boomerang": "ItemArray", "Item_DinFire": "ItemArray", "Weapon_Sword_Kokiri": "EquipmentArray", "Armor_Adult_Goron": "EquipmentArray"}, nil

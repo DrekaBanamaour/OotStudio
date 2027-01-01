@@ -351,11 +351,12 @@ func init() {
 		return c.S.Jobs.Wait(ctx, j.ID, time.Duration(math.Min(50, in.Wait)*float64(time.Second)))
 	})
 	op("asset_import", 0, "Imports a model of yours (.glb or .gltf, exported from Blender or another tool) into the project. Its materials become one texture; it stands on its base, centred.", func(ctx context.Context, c *Call, in struct {
-		File      string  `json:"file" req:"1" doc:"Its path on this PC. A .lsmesh, the engine's own kind, is taken as it is: its own middle and texture places, for a material to dress."`
+		File      string  `json:"file" req:"1" doc:"Its path on this PC. A .lsmesh, the engine's own kind, is taken as it is: its own middle and texture places, for a material to dress. Pictures beside it by its name are its own: name.png its colours, name-normal.png, name-rough.png."`
 		Name      string  `json:"name"`
 		Height    float64 `json:"height" doc:"Metres tall to make it; left out, its own size."`
 		Scale     float64 `json:"scale" doc:"Or a factor of its own size."`
 		Yaw       float64 `json:"yaw" doc:"Degrees to turn it first."`
+		OfGame    bool    `json:"ofGame" doc:"It is made of a game's own model or pictures: it plays here, and no mod is exported with it."`
 		Collision bool    `json:"generateCollision" doc:"Work out collision boxes too, as collision_generate does."`
 	}) (any, error) {
 		_, _, dir, err := c.S.Copy()
@@ -389,11 +390,34 @@ func init() {
 			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), b, 0o644); err != nil {
 				return nil, err
 			}
-			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(tex)), geom.Flat(0.7), 0o644); err != nil {
+			beside := func(k string) []byte {
+				b, err := os.ReadFile(strings.TrimSuffix(in.File, filepath.Ext(in.File)) + k + ".png")
+				if err != nil {
+					return nil
+				}
+				if w, h, err := pngSize(b); err != nil || w > 4096 || h > 4096 {
+					return nil
+				}
+				return b
+			}
+			look := beside("")
+			if look == nil {
+				look = geom.Flat(0.7)
+			}
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(tex)), look, 0o644); err != nil {
 				return nil, err
 			}
+			own := map[string]string{}
+			for _, k := range []string{"-normal", "-rough"} {
+				if b := beside(k); b != nil {
+					own[k] = "meshes/" + id + k + ".png"
+					if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(own[k])), b, 0o644); err != nil {
+						return nil, err
+					}
+				}
+			}
 			lo, hi := g.Box()
-			m := &MeshAsset{ID: id, Name: name, File: rel, Texture: tex, Source: filepath.Base(in.File), Size: Vec3{hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]}, Triangles: len(g.I) / 3}
+			m := &MeshAsset{ID: id, Name: name, File: rel, Texture: tex, Source: filepath.Base(in.File), Size: Vec3{hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]}, Triangles: len(g.I) / 3, Normal: own["-normal"], Rough: own["-rough"], OfGame: in.OfGame}
 			return c.S.Edit(c.By, "Import "+name, func(t *Tx) (any, error) {
 				if t.s.dir != dir {
 					return nil, Errf("conflict", "another project was opened meanwhile")
@@ -406,7 +430,7 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		m.ID, m.Name, m.File, m.Texture, m.Source = id, name, rel, tex, filepath.Base(in.File)
+		m.ID, m.Name, m.File, m.Texture, m.Source, m.OfGame = id, name, rel, tex, filepath.Base(in.File), in.OfGame
 		if in.Collision {
 			if g, err := readMesh(dir, rel); err == nil {
 				if b, _, err := geom.Fit(g, 0, 48); err == nil {

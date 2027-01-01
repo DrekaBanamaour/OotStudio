@@ -9,7 +9,7 @@ interface Place { id: string; map: string; age: "child" | "adult"; layer: "dynam
   params?: { [key: string]: never }; createRange?: number; bakeable?: boolean }
 interface Solids { id: string; from: string; mesh?: { file: string; shape: string }; remove?: string[]; components: { [ref: string]: { [path: string]: never } } }
 interface Data { props: Prop[]; solids?: Solids[]; places: Place[]; aliases?: { from: string; to: string }[]; talks?: { event: string; label: string; text: string }[]; music?: { replace: string; file: string } | null; items?: Gear[]; notes?: { file: string; label: string; text: string }[] }
-interface Gear { model?: { id: string }; item?: { id: string }; change?: { actor: string }; texts?: [string, string][] }
+interface Gear { model?: { id: string }; item?: { id: string }; change?: { actor: string }; also?: string[]; texts?: [string, string][] }
 
 const data = JSON.parse(files.textSync("data/content.json")) as Data;
 const names = new Map<string, string>();
@@ -18,7 +18,7 @@ for (const g of data.items ?? []) {
   const model = g.model && { model: content.model(g.model as unknown as Parameters<typeof content.model>[0]) };
   if (g.item) content.item({ ...g.item, ...model } as unknown as Parameters<typeof content.item>[0]);
   // (one that takes the place of the game's: that one is changed, and every word about it)
-  else if (g.change) content.changeActor({ ...g.change, ...model } as Parameters<typeof content.changeActor>[0]);
+  else if (g.change) for (const actor of [g.change.actor, ...(g.also ?? [])]) content.changeActor({ ...g.change, ...model, actor } as Parameters<typeof content.changeActor>[0]);
   for (const [label, text] of g.texts ?? []) content.text({ file: "ActorMsg/PouchContent.msbt", label, text });
 }
 // (what only shows wears textures the studio packed before, files of the mod's: the game starts without packing them)

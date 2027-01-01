@@ -60,6 +60,10 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.3.1
+- **A model that takes the place of one of the game's things** keeps its own relief and sheen (name-normal.png and name-rough.png beside a .lsmesh), and is seen in the shop, in the chest and on the ground too.
+- asset_import `ofGame`: a model made of a game's own plays here, and no mod is exported with it.
+
 ## New in 1.3.0
 - **The game's own kind of ground is drawn.** A piece of it holds its heights twice, once packed for the processor, each as the difference from the one before. Every row of that starts anew from 0; the studio's went on from the row before, so the game read heights that are none and left the ground out wherever it is not at 0. Held against 32 of the game's own pieces.
 

@@ -514,7 +514,7 @@ func (c *compiler) object(s *core.Scene, o *core.Object) {
 			c.problem("error", o.ID, "%s: its model is gone from the project", o.Name)
 			return
 		}
-		if a.Origin != nil && c.release {
+		if (a.Origin != nil || c.ofGame(a)) && c.release {
 			if !c.told[a.Origin.Import] {
 				c.told[a.Origin.Import] = true
 				c.problem("error", o.ID, "%s comes out of %s, which stays on this PC: it plays in your playtests, and a mod others can install needs a model of your own in its place", o.Name, a.Source)

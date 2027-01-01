@@ -25,11 +25,21 @@ type wornLook struct {
 	Model    string // <project>.<file>
 	Shapes   []shape
 	Textures map[string]bool // those of its materials the game has, by name
+	Same     []string        // what else of the game's is that thing: in a shop, in a chest, on the ground
 }
 type shape struct {
 	Name     string `json:"name"`
 	Material string `json:"material"`
 	Vertices int    `json:"vertices"`
+	of       string
+}
+
+// pics is what its textures' names begin with: its material's, or that and the model's where models share the name.
+func (s *shape) pics() string {
+	if s.of != "" {
+		return s.of
+	}
+	return s.Material
 }
 
 // wornLook reads an actor's model's parts out of the player's game.
@@ -47,6 +57,15 @@ func (a *Adapter) wornLook(ctx context.Context, actor string) (*wornLook, error)
 	if w.Model == "" {
 		return nil, fmt.Errorf("the game's %s has no model", actor)
 	}
+	for _, r := range l["actors"] {
+		n, _ := r["name"].(string)
+		for _, k := range []string{"Obj_", "Shop_", "TBox_", "Item_"} {
+			if strings.HasPrefix(n, k) && r["model"] == w.Model {
+				w.Same = append(w.Same, n)
+			}
+		}
+	}
+	sort.Strings(w.Same)
 	r, err := a.mod(ctx, a.profile, "shapes", "--model", w.Model)
 	if err != nil {
 		return nil, err
@@ -61,13 +80,22 @@ func (a *Adapter) wornLook(ctx context.Context, actor string) (*wornLook, error)
 		return nil, fmt.Errorf("%s has no shapes", w.Model)
 	}
 	sort.SliceStable(w.Shapes, func(i, j int) bool { return w.Shapes[i].Vertices > w.Shapes[j].Vertices })
-	want := map[string]bool{}
-	for _, s := range w.Shapes {
-		want[s.Material+"_Alb"], want[s.Material+"_Nrm"] = true, true
-	}
+	has := map[string]bool{}
 	for _, r := range l["textures"] {
-		if n, _ := r["name"].(string); want[n] {
-			w.Textures[n] = true
+		if n, _ := r["name"].(string); n != "" {
+			has[n] = true
+		}
+	}
+	file, _, _ := strings.Cut(w.Model, ".")
+	for i := range w.Shapes {
+		s := &w.Shapes[i]
+		if long := s.Material + "_" + file; !has[s.Material+"_Alb"] && has[long+"_Alb"] {
+			s.of = long
+		}
+		for _, k := range []string{"_Alb", "_Nrm", "_Rgh", "_AO"} {
+			if n := s.pics() + k; has[n] {
+				w.Textures[n] = true
+			}
 		}
 	}
 	return w, nil
@@ -140,7 +168,7 @@ func (c *compiler) dress(x *core.Item, from string) (look, model map[string]any)
 		return b
 	}
 	mesh := c.p.Mesh(x.Mesh)
-	if mesh != nil && mesh.Origin != nil && c.release {
+	if mesh != nil && (mesh.Origin != nil || c.ofGame(mesh)) && c.release {
 		c.problem("error", "", "%s looks like %s out of %s, which stays on this PC: give it a model of your own to make a mod others can install", x.Name, mesh.Name, mesh.Source)
 		return nil, nil
 	}
@@ -156,14 +184,14 @@ func (c *compiler) dress(x *core.Item, from string) (look, model map[string]any)
 	// (the largest of its parts whose surface the game has by name)
 	var main *shape
 	for i, s := range w.Shapes {
-		if w.Textures[s.Material+"_Alb"] {
+		if w.Textures[s.pics()+"_Alb"] {
 			main = &w.Shapes[i]
 			break
 		}
 	}
 	skin := map[string]any{}
 	if main != nil && surface != nil {
-		skin[main.Material+"_Alb"] = png(surface)
+		skin[main.pics()+"_Alb"] = png(surface)
 	} else if surface != nil {
 		c.problem("warning", "", "%s keeps the surface of %s: its texture was not found by name", x.Name, from)
 	}
@@ -175,8 +203,8 @@ func (c *compiler) dress(x *core.Item, from string) (look, model map[string]any)
 			return nil, nil
 		}
 		for _, s := range w.Shapes { // (a colour or a texture goes on all its parts)
-			if n := s.Material + "_Alb"; w.Textures[n] && skin[n] == nil {
-				skin[n] = skin[main.Material+"_Alb"]
+			if n := s.pics() + "_Alb"; w.Textures[n] && skin[n] == nil {
+				skin[n] = skin[main.pics()+"_Alb"]
 			}
 		}
 		return map[string]any{"skin": skin}, nil
@@ -203,10 +231,23 @@ func (c *compiler) dress(x *core.Item, from string) (look, model map[string]any)
 	model = map[string]any{"id": x.ID + "M", "gltf": file, "from": w.Model}
 	if main != nil {
 		if len(w.Shapes) > 1 {
-			model["wears"] = main.Material + "_Alb"
+			model["wears"] = main.pics() + "_Alb"
 		}
-		if n := main.Material + "_Nrm"; w.Textures[n] { // (the copied one's relief does not fit another shape)
-			skin[n] = map[string]any{"file": png(flat(color.NRGBA{128, 128, 255, 255}))}
+		for _, k := range []struct { // (the copied one's relief, sheen and shade do not fit another shape)
+			of, own string
+			c       color.NRGBA
+		}{{"_Nrm", mesh.Normal, color.NRGBA{128, 128, 255, 255}}, {"_Rgh", mesh.Rough, color.NRGBA{140, 140, 140, 255}}, {"_AO", "", color.NRGBA{255, 255, 255, 255}}} {
+			if n := main.pics() + k.of; w.Textures[n] {
+				b := flat(k.c)
+				if k.own != "" {
+					b = read(k.own)
+				} else if o := c.beside(mesh, map[string]string{"_Nrm": "-normal.png", "_Rgh": "-rough.png"}[k.of]); o != nil {
+					b = o
+				}
+				if b != nil {
+					skin[n] = map[string]any{"file": png(b)}
+				}
+			}
 		}
 	}
 	if len(skin) > 0 {
@@ -214,6 +255,21 @@ func (c *compiler) dress(x *core.Item, from string) (look, model map[string]any)
 	}
 	return nil, model
 }
+
+// beside is a file that lies by a mesh's own, by its name.
+func (c *compiler) beside(a *core.MeshAsset, end string) []byte {
+	if end == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(c.dir, filepath.FromSlash(strings.TrimSuffix(a.File, ".lsmesh")+end)))
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+// ofGame is whether a mesh is made of a game's own model or pictures, which stay on this PC.
+func (c *compiler) ofGame(a *core.MeshAsset) bool { return a.OfGame || c.beside(a, ".ofgame") != nil }
 
 func rgbOf(v any) color.NRGBA {
 	switch c := v.(type) {
@@ -233,6 +289,7 @@ type gear struct {
 	Model  map[string]any `json:"model,omitempty"`
 	Item   map[string]any `json:"item,omitempty"`
 	Change map[string]any `json:"change,omitempty"`
+	Also   []string       `json:"also,omitempty"` // changed as that one is
 	Texts  [][2]string    `json:"texts,omitempty"`
 }
 
@@ -256,6 +313,9 @@ func (c *compiler) gear(x *core.Item) (*gear, error) {
 		g.Change = map[string]any{"actor": x.From}
 		for k, s := range look {
 			g.Change[k] = s
+		}
+		if w, err := c.worn(x.From); err == nil && model != nil {
+			g.Also = w.Same
 		}
 	}
 	say := x.Description

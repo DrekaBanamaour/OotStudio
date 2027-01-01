@@ -68,6 +68,7 @@ type MeshAsset struct {
 	Normal    string     `json:"normal,omitempty"` // the texture's relief and roughness, when it has them
 	Rough     string     `json:"rough,omitempty"`
 	Origin    *Origin    `json:"origin,omitempty"`
+	OfGame    bool       `json:"ofGame,omitempty"` // made of a game's own: it stays on this PC
 }
 
 // Origin says which import of another game's model or place a mesh is of.
