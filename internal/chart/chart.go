@@ -26,7 +26,10 @@ type Water struct {
 }
 
 // Solid is a building, a wall, a rock: triangles of the world, seen from above.
-type Solid struct{ Triangles [][3][3]float64 }
+type Solid struct {
+	Triangles [][3][3]float64
+	Rock      bool // drawn as the land's own cliffs are
+}
 
 // Tree is a crown over the ground.
 type Tree struct {
@@ -223,7 +226,7 @@ func (a *Area) land() land {
 			}
 		}
 	}
-	// (what he walks round is on the map: rocks, walls, houses, a hill no larger than a clearing)
+	// (what he walks round is on the map: rocks, walls, houses, a hill, a town behind its walls)
 	out := make([]bool, len(l.on))
 	for k := range l.on {
 		if l.on[k] || out[k] {
@@ -244,7 +247,7 @@ func (a *Area) land() land {
 				}
 			}
 		}
-		if !edge && any && float64(len(part))*g.m*g.m < 900 {
+		if !edge && any && float64(len(part)) < math.Max(900/g.m/g.m, 0.12*float64(len(l.on))) {
 			for _, q := range part {
 				l.on[q], out[q] = true, false
 			}
@@ -370,14 +373,18 @@ func (a *Area) Draw(v View, ink Ink) *image.NRGBA {
 			}
 		}
 	}
-	house := make([]bool, len(l.on))
+	house, rock := make([]bool, len(l.on)), make([]bool, len(l.on))
 	for _, s := range a.Solids {
+		as := house
+		if s.Rock {
+			as = rock
+		}
 		for _, t := range s.Triangles {
-			l.triangle(t, func(k int, y float64) { house[k] = true })
+			l.triangle(t, func(k int, y float64) { as[k] = true })
 		}
 	}
 	for k := range house {
-		cliff[k] = cliff[k] && !house[k]
+		cliff[k] = (cliff[k] || rock[k] && l.on[k]) && !house[k]
 	}
 	cliff = l.wider(cliff)
 	cliffs := distance(read(soft(mask(cliff)), 1.6), v.W, v.H)

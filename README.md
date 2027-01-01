@@ -60,10 +60,11 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
-## New in 1.2.4
+## New in 1.2.5
 - **The game's own rocks, stumps, houses and cliffs are lit in an area of yours.** They take their light from pictures baked for their map, and were black where there are none. Each area gets its own now: an open sky.
 - **They are solid too**, in the exact shape of their models: trunks, not leaves. A model of yours set to collide does the same. Very detailed ones are made a little plainer first.
 - **Shaders are kept between playtests.** NVIDIA's driver empties the folder it keeps compiled shaders in once they pass a gigabyte, which this game's do alone, so each start could compile them all again. Playtests have a folder of their own now.
+- **Maps of areas with far scenery are drawn right.** Hills, mountains and a moon beyond an area's land were drawn as roofs over all of it. They are left out, rocks are drawn as rocks, and a town behind its walls is on the map.
 - The Map tab says plainly whether the map shows the whole area or a part of it.
 
 ## New in 1.2.2

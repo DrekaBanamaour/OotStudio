@@ -30,6 +30,8 @@ type ChartView struct {
 }
 
 var (
+	rockRe  = regexp.MustCompile(`(?i)rock|cliff|stone|crag|boulder`)
+	farRe   = regexp.MustCompile(`(?i)far(mountain|model|_)|mountain|cloud|sky|snow_a|_far`)
 	waterRe = regexp.MustCompile(`(?i)water|river|pond|lake`)
 	treeRe  = regexp.MustCompile(`(?i)tree|_palm`)
 	pathRe  = regexp.MustCompile(`(?i)path|road|dirt|soil|gravel|sand|trail|pav`)
@@ -49,6 +51,37 @@ func ChartArea(dir string, p *Project, s *Scene, models map[string]ModelInfo) (*
 	a := &chart.Area{All: c.All}
 	if s.Spawn.Set {
 		a.Seeds = append(a.Seeds, chart.P{s.Spawn.Position[0], s.Spawn.Position[2]})
+	}
+	// (the view round an area is none of its map: hills and mountains past its land, what hangs in the sky)
+	lo, hi, landed := Vec3{}, Vec3{}, false
+	for _, o := range s.Objects {
+		if o.Kind != KindTerrain || o.Terrain == nil {
+			continue
+		}
+		f, err := LoadTerrain(dir, o.Terrain)
+		if err != nil {
+			return nil, err
+		}
+		x, z := f.SizeX()/2, f.SizeZ()/2
+		a, b := Vec3{o.Position[0] - x, o.Position[1] + o.Terrain.Low, o.Position[2] - z}, Vec3{o.Position[0] + x, o.Position[1] + o.Terrain.High, o.Position[2] + z}
+		if !landed {
+			lo, hi, landed = a, b, true
+		}
+		for k := range a {
+			lo[k], hi[k] = math.Min(lo[k], a[k]), math.Max(hi[k], b[k])
+		}
+	}
+	afar := func(l, h [3]float64) bool { // (what of it is over the land: less than half its own width and depth)
+		if !landed {
+			return false
+		}
+		part := 1.0
+		for _, k := range [2]int{0, 2} {
+			if w := h[k] - l[k]; w > 0 {
+				part *= math.Max(0, math.Min(h[k], hi[k])-math.Max(l[k], lo[k])) / w
+			}
+		}
+		return part < 0.5 || l[1] > hi[1]+40
 	}
 	for _, o := range s.Objects {
 		at := chart.P{o.Position[0], o.Position[2]}
@@ -102,7 +135,17 @@ func ChartArea(dir string, p *Project, s *Scene, models map[string]ModelInfo) (*
 				}
 				t.Triangles = append(t.Triangles, q)
 			}
-			a.Solids = append(a.Solids, t)
+			l, h := [3]float64{math.Inf(1), math.Inf(1), math.Inf(1)}, [3]float64{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+			for _, q := range t.Triangles {
+				for _, v := range q {
+					for n := range v {
+						l[n], h[n] = math.Min(l[n], v[n]), math.Max(h[n], v[n])
+					}
+				}
+			}
+			if !afar(l, h) {
+				a.Solids = append(a.Solids, t)
+			}
 		case KindActor:
 			i, known := models[o.Actor]
 			known = known && i.Low != nil && i.High != nil
@@ -122,7 +165,7 @@ func ChartArea(dir string, p *Project, s *Scene, models map[string]ModelInfo) (*
 					r = (w + d) / 4 * 0.85 // (a crown's box reaches to its longest twigs)
 				}
 				a.Trees = append(a.Trees, chart.Tree{At: middle, Radius: math.Min(r, 60)})
-			case known && w >= 3 && d >= 3 && !thinRe.MatchString(o.Actor):
+			case known && w >= 3 && d >= 3 && !thinRe.MatchString(o.Actor) && !farRe.MatchString(o.Actor):
 				// (a building or a great rock, by its box)
 				top := o.Position[1] + hi[1]*o.Scale[1]
 				var q [4][3]float64
@@ -130,7 +173,7 @@ func ChartArea(dir string, p *Project, s *Scene, models map[string]ModelInfo) (*
 					v := geom.Rotate(geom.V3{0, o.Rotation[1], 0}, geom.V3{e[0] * o.Scale[0], 0, e[1] * o.Scale[2]})
 					q[k] = [3]float64{at[0] + v[0], top, at[1] + v[2]}
 				}
-				a.Solids = append(a.Solids, chart.Solid{Triangles: [][3][3]float64{{q[0], q[1], q[2]}, {q[0], q[2], q[3]}}})
+				a.Solids = append(a.Solids, chart.Solid{Triangles: [][3][3]float64{{q[0], q[1], q[2]}, {q[0], q[2], q[3]}}, Rock: rockRe.MatchString(o.Actor)})
 			}
 		}
 	}
