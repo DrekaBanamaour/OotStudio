@@ -55,7 +55,7 @@ func ChartArea(dir string, p *Project, s *Scene, models map[string]ModelInfo) (*
 	// (the view round an area is none of its map: hills and mountains past its land, what hangs in the sky)
 	lo, hi, landed := Vec3{}, Vec3{}, false
 	for _, o := range s.Objects {
-		if o.Kind != KindTerrain || o.Terrain == nil {
+		if o.Kind != KindTerrain || o.Terrain == nil || o.Terrain.Far() {
 			continue
 		}
 		f, err := LoadTerrain(dir, o.Terrain)
@@ -92,6 +92,9 @@ func ChartArea(dir string, p *Project, s *Scene, models map[string]ModelInfo) (*
 		case KindArrival, KindWarp, KindTrigger:
 			a.Seeds = append(a.Seeds, at)
 		case KindTerrain:
+			if o.Terrain.Far() {
+				continue
+			}
 			f, err := LoadTerrain(dir, o.Terrain)
 			if err != nil {
 				return nil, err

@@ -126,13 +126,17 @@ type Square struct {
 	Low, High  float32
 }
 
-// Name is how a tile's files are called: by how often the scene was cut, and which of the pieces it is.
-func Name(level, x, z int) string {
+// Name is how a tile's files are called: by how large the scene is (as often as two goes into its Units; the whole's own
+// name says 1 in all), by how often it was cut, and which of the pieces it is.
+func Name(size, level, x, z int) string {
+	if level == 0 {
+		return "1000000000"
+	}
 	n := 0
 	for i := 0; i < level; i++ {
 		n |= (x>>i&1)<<(2*i) | (z>>i&1)<<(2*i+1)
 	}
-	return fmt.Sprintf("1%d%08X", level, n)
+	return fmt.Sprintf("%d%d%08X", size, level, n)
 }
 
 // Scene writes a scene's file. like is one of the game's: what comes before the tiles, the ninety grounds among it, is

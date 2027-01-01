@@ -57,7 +57,7 @@ type TitleLayer struct {
 
 var (
 	streamRe = regexp.MustCompile(`^[A-Za-z0-9_]{1,80}$`)
-	mediaRe  = regexp.MustCompile(`^media/[a-z0-9_-]{1,70}\.(png|webm|wav|ogg)$`)
+	mediaRe  = regexp.MustCompile(`^media/[a-z0-9_-]{1,70}\.(png|webm|wav|ogg|glb)$`)
 )
 
 // bring copies a file into the project's own as media/<name>, or takes one it has already.

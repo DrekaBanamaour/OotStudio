@@ -43,7 +43,10 @@ func (c *compiler) terrain(s *core.Scene, o *core.Object) {
 		return
 	}
 	chunks := f.Chunks()
-	if c.gameGround(s, o, f) {
+	if c.gameGround(s, o) {
+		if t.Far() {
+			return
+		}
 		if err := c.ownGround(s, o, f, chunks); err != nil {
 			c.problem("error", o.ID, "%s: its collision: %v", o.Name, err)
 		}

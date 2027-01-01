@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -108,7 +109,8 @@ type ground struct {
 	lit    []litPlace     // what its baked light has a place for
 	near   map[[2]int]int // by 50 m cell, which of placed has its loose boxes
 	waters []phive.Water
-	tera   string // the game's own kind of ground, by its name (tera.go)
+	tera   string          // the game's own kind of ground, by its name (tera.go)
+	teraOf map[string]bool // the terrains it is made of
 }
 
 func zoneFiles(m string) []string {
@@ -204,11 +206,18 @@ func (c *compiler) solidMesh(m *geom.Mesh, pos, deg core.Vec3, physics string) (
 		}
 		return
 	}
+	had := map[[3]geom.V3]bool{} // (a wall drawn from both sides has each face twice, and is solid once)
 	for i := 0; i+2 < len(m.I); i += 3 {
 		x, y, z := at(m.I[i]), at(m.I[i+1]), at(m.I[i+2])
 		if x == y || y == z || x == z {
 			continue
 		}
+		f := [3]geom.V3{m.V[m.I[i]].P, m.V[m.I[i+1]].P, m.V[m.I[i+2]].P}
+		slices.SortFunc(f[:], func(a, b geom.V3) int { return slices.Compare(a[:], b[:]) })
+		if had[f] {
+			continue
+		}
+		had[f] = true
 		b.Quads = append(b.Quads, phive.Quad{P: [4][3]float64{x, y, z, z}})
 	}
 	if len(b.Quads) == 0 {
@@ -252,7 +261,7 @@ func (c *compiler) foliage(s *core.Scene, base string, param map[string]any) err
 	put("Turf", c.turf(s))
 	most := 0
 	for _, o := range s.Objects {
-		if o.Kind != core.KindTerrain || o.Terrain == nil {
+		if o.Kind != core.KindTerrain || o.Terrain == nil || o.Terrain.Far() {
 			continue
 		}
 		gs, any := make([]terrain.Growth, len(o.Terrain.Layers)), false
@@ -315,7 +324,7 @@ func (c *compiler) turf(s *core.Scene) []byte {
 	var best []byte
 	most := 0
 	for _, o := range s.Objects {
-		if o.Kind != core.KindTerrain || o.Terrain == nil {
+		if o.Kind != core.KindTerrain || o.Terrain == nil || o.Terrain.Far() {
 			continue
 		}
 		gs, any := make([]terrain.Grass, len(o.Terrain.Layers)), false

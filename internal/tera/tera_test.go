@@ -37,6 +37,22 @@ func TestScenesAreWrittenAsTheGames(t *testing.T) {
 			}
 			sq = append(sq, s)
 		}
+		// (and each of its pieces is called by where it lies, as Name has it)
+		whole, size := float64(sq[0].Side), 0
+		for _, q := range sq {
+			whole = max(whole, float64(q.Side))
+		}
+		for 1<<size < int(whole) {
+			size++
+		}
+		for _, q := range sq {
+			level := int(math.Round(math.Log2(whole / float64(q.Side))))
+			at := func(c float32) int { return int(math.Floor((float64(c) + whole/2) / float64(q.Side))) }
+			if n := Name(size, level, at(q.X), at(q.Z)); n != q.Name {
+				t.Errorf("%s: %s at %g,%g of %g in %g is called %s here", filepath.Base(f), q.Name, q.X, q.Z, q.Side, whole, n)
+				break
+			}
+		}
 		got, err := Scene(b, sq)
 		if err != nil {
 			t.Errorf("%s: %v", filepath.Base(f), err)
@@ -61,7 +77,7 @@ func TestScenesAreWrittenAsTheGames(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	for w, g := range map[string]string{"1000000000": Name(0, 0, 0), "1100000001": Name(1, 1, 0), "1100000002": Name(1, 0, 1), "130000003F": Name(3, 7, 7)} {
+	for w, g := range map[string]string{"1000000000": Name(1, 0, 0, 0), "1100000001": Name(1, 1, 1, 0), "1100000002": Name(1, 1, 0, 1), "130000003F": Name(1, 3, 7, 7), "3600000C0B": Name(3, 6, 0x21, 0x23)} {
 		if w != g {
 			t.Error(w, g)
 		}

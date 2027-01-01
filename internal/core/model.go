@@ -39,6 +39,45 @@ type Project struct {
 	UI          *UILook      `json:"ui,omitempty"`
 	Events      []*Happening `json:"events,omitempty"`
 	Imports     []*Import    `json:"imports,omitempty"`
+	Days        *Days        `json:"days,omitempty"`
+}
+
+// Days is a story of three days: what on the screen tells of them in the project's own areas.
+type Days struct {
+	Clock  bool     `json:"clock"` // the dial at the foot of the picture
+	Cards  bool     `json:"cards"` // a card at each dawn
+	Masks  []Mask   `json:"masks,omitempty"`
+	People []Person `json:"people,omitempty"`
+}
+
+// Mask is a place in the pause menu's page of masks.
+type Mask struct {
+	Name string `json:"name"`
+	Item string `json:"item,omitempty"` // the game's item it is, when it has it
+}
+
+// Person is a row of the notebook.
+type Person struct {
+	Name  string `json:"name"`
+	Where string `json:"where"`
+}
+
+// SkyThing is a model that hangs in an area's sky, drawn by itself over the world: the sun does not light it and it
+// throws no shadow.
+type SkyThing struct {
+	Name   string  `json:"name"`
+	File   string  `json:"file"`           // media/....glb
+	Ring   string  `json:"ring,omitempty"` // a flat model that goes out from it in waves
+	At     Vec3    `json:"at"`
+	Yaw    float64 `json:"yaw"`
+	Pitch  float64 `json:"pitch"`
+	Scale  float64 `json:"scale"`
+	Every  float64 `json:"every,omitempty"` // seconds between waves, 4 when 0
+	Reach  float64 `json:"reach,omitempty"` // how many times its size a wave goes out to, 1.9 when 0
+	Color  string  `json:"color,omitempty"` // of the waves
+	Shake  float64 `json:"shake,omitempty"` // metres
+	Nears  float64 `json:"nears,omitempty"` // how much larger it is each of the three days
+	OfGame bool    `json:"ofGame,omitempty"`
 }
 
 // Material is a surface made by the studio: a built-in pattern or an image, tinted.
@@ -135,6 +174,7 @@ type Scene struct {
 	Environment Environment          `json:"environment"`
 	Enabled     bool                 `json:"enabled"`         // built into the mod
 	Music       *SceneMusic          `json:"music,omitempty"` // what plays in an area of the project's own
+	Sky         []*SkyThing          `json:"sky,omitempty"`   // what hangs in its sky
 }
 
 // Zone is what a scene that is a map of its own has beside what is in it. Its map holds the scene's things and nothing
@@ -221,6 +261,9 @@ type Terrain struct {
 	Drawn  string         `json:"drawn,omitempty"` // studio: as the studio paints it, not as the game's own ground
 	Check  *TerrainCheck  `json:"check,omitempty"`
 }
+
+// Far says whether it is land to look at alone, which Link does not come to: what lies round an area.
+func (t *Terrain) Far() bool { return t.Solid == "none" }
 
 // TerrainLayer is a ground painted on: a material of the project's, or a texture of the game's.
 type TerrainLayer struct {

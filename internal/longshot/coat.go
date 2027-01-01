@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 
@@ -34,7 +35,7 @@ type coat struct {
 var unseen = regexp.MustCompile(`(?i)fade|billboard|shadow|namecrash|water|farmodel`)
 
 // coatMost is how many parts a model is taken apart in at the most.
-const coatMost = 12
+const coatMost = 28
 
 // baked says whether the model takes baked light.
 func (x *scenery) baked() bool {
@@ -153,9 +154,10 @@ func (c *compiler) coats(actor string, x *scenery) ([]coat, error) {
 		by[k] = &part{m, m.Mesh, a}
 		l = append(l, by[k])
 	}
+	sort.SliceStable(l, func(i, j int) bool { return l[i].big > l[j].big })
 	var out []coat
 	for _, p := range l {
-		if p.big < .012*total || len(out) == coatMost {
+		if p.big < .0008*total || len(out) == coatMost {
 			continue // (a nail, a lantern's glass: too small to be a whole object each)
 		}
 		t, err := c.coat(p.m, p.mesh)
@@ -382,7 +384,61 @@ func coatWants(scenes []*core.Scene, read func(string) (*scenery, error)) (l []s
 			if x, err := read(o.Actor); err == nil && x != nil {
 				l = append(l, x.wants()...)
 			}
+			if t, ok := steadyTrees[o.Actor]; ok {
+				for _, n := range t.skin {
+					l = append(l, n)
+				}
+			}
 		}
 	}
 	return
+}
+
+// steadyTrees are trees of the game's that change for a flat picture of themselves some way off, and in an area of the
+// project's keep changing back and forth: each is another tree of the game's, of the same shape and always whole, in this
+// one's colours.
+var steadyTrees = map[string]struct {
+	from string
+	skin map[string]string
+}{
+	"Land_HrlField_Tree_A_01": {"Land_ZoraFountain_Tree_A_01", map[string]string{
+		"Tree_ZoraFountain_SpruceLeaf_A_01_Alb": "Tree_HrlField_SpruceLeaf_A_01_Alb", "Tree_ZoraFountain_SpruceLeaf_A_01_Nrm": "Tree_HrlField_SpruceLeaf_A_01_Nrm", "Tree_ZoraFountain_SpruceLeaf_A_01_Rgh": "Tree_HrlField_SpruceLeaf_A_01_Rgh",
+		"Tree_ZoraFountain_SpruceTrunk_A_01_Alb": "Tree_HrlField_SpruceTrunk_A_01_Alb", "Tree_ZoraFountain_SpruceTrunk_A_01_Nrm": "Tree_HrlField_SpruceTrunk_A_01_Nrm", "Tree_ZoraFountain_SpruceTrunk_A_01_Rgh": "Tree_HrlField_SpruceTrunk_A_01_Rgh"}},
+}
+
+// steady is the project's own actor for such a tree; none in a mod to share, which has the game's.
+func (c *compiler) steady(actor string) string {
+	t, ok := steadyTrees[actor]
+	if !ok || c.release || c.look.texture == nil {
+		return ""
+	}
+	id := "Steady" + short([]byte(actor))[:8]
+	for _, x := range c.solids {
+		if x.ID == id {
+			return id
+		}
+	}
+	skin := map[string]any{}
+	for to, n := range t.skin {
+		f, err := c.look.texture(n)
+		if err != nil {
+			return ""
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return ""
+		}
+		if strings.HasSuffix(n, "_Alb") {
+			skin[to] = c.picture(b)
+		} else {
+			if strings.HasSuffix(n, "_Nrm") {
+				if b, err = ready(c.dir, f); err != nil {
+					return ""
+				}
+			}
+			skin[to] = map[string]any{"file": c.picture(b)}
+		}
+	}
+	c.solids = append(c.solids, solids{ID: id, From: t.from, Skin: skin})
+	return id
 }

@@ -142,6 +142,10 @@ func (f *Field) Undergrowth(at [3]float64, layers []Growth) (plants, stones []by
 // Woods are the kinds of far trees.
 var Woods = map[string]byte{"pine": 0, "broadleaf": 2, "broadleaf2": 3, "broadleaf3": 4, "dark pine": 8, "snowy pine": 9, "fir": 10}
 
+// WoodGrid is the side of the far woods' cells: four of the grass's. (Written in the grass's own they stood four times as
+// far out and as high: a wood in the sky.)
+const WoodGrid = 4 * TurfGrid
+
 // FarTree is one tree of a far wood.
 type FarTree struct {
 	At   [3]float64
@@ -155,7 +159,7 @@ func Forest(l []FarTree) ([]byte, int) {
 	by, n := map[cellKey][]patch{}, 0
 	rng := rand.New(rand.NewSource(3))
 	for _, t := range l {
-		k, q, ok := cellOf(t.At)
+		k, q, ok := cellIn(t.At, WoodGrid)
 		if !ok {
 			continue
 		}

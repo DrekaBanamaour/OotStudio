@@ -3,6 +3,7 @@ package longshot
 import (
 	"math"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 
@@ -73,32 +74,100 @@ func soft(x, z, over float64, seed uint32) float64 {
 
 func rise(a, b, v float64) float64 { v = min(max((v-a)/(b-a), 0), 1); return v * v * (3 - 2*v) }
 
-// gameGround makes a terrain the zone's ground in the game's own way. False: it is drawn the studio's way.
-func (c *compiler) gameGround(s *core.Scene, o *core.Object, f *terrain.Field) bool {
-	t := o.Terrain
-	g := c.grounds[s.ID]
-	if s.Zone == nil || t.Drawn == "studio" || c.look.raw == nil || g == nil || g.tera != "" {
-		return false
-	}
-	lay := make([]two, len(t.Layers))
-	for i, l := range t.Layers {
-		ok := false
-		if lay[i], ok = teraGround(l); !ok {
-			return false
+// teraPart is one of the terrains a zone's ground is made of.
+type teraPart struct {
+	o   *core.Object
+	f   *terrain.Field
+	lay []two
+}
+
+// over says how far a place is from the part's own square: 0 in it.
+func (p *teraPart) over(x, z float64) float64 {
+	return math.Hypot(max(0, math.Abs(x-p.o.Position[0])-p.f.SizeX()/2), max(0, math.Abs(z-p.o.Position[2])-p.f.SizeZ()/2))
+}
+
+// at is the part's height and grounds at a place, or at the nearest one it has.
+func (p *teraPart) at(x, z float64) (float64, func() tera.Ground) {
+	hx, hz := p.f.SizeX()/2-.02, p.f.SizeZ()/2-.02
+	x, z = min(max(x-p.o.Position[0], -hx), hx), min(max(z-p.o.Position[2], -hz), hz)
+	h, _ := p.f.Height(x, z)
+	return h + p.o.Position[1], func() tera.Ground { return teraMix(p.f, p.lay, x, z) }
+}
+
+// teraParts are a zone's terrains the game can have as its own, those Link walks on first.
+func (c *compiler) teraParts(s *core.Scene) []*teraPart {
+	var near, far []*teraPart
+next:
+	for _, o := range s.Objects {
+		t := o.Terrain
+		if o.Kind != core.KindTerrain || t == nil || t.Drawn == "studio" {
+			continue
+		}
+		p := &teraPart{o: o, lay: make([]two, len(t.Layers))}
+		for i, l := range t.Layers {
+			ok := false
+			if p.lay[i], ok = teraGround(l); !ok {
+				continue next
+			}
+		}
+		f, err := core.LoadTerrain(c.dir, t)
+		if err != nil {
+			continue // (said where it is made)
+		}
+		p.f = f
+		if lo, _ := f.Range(); lo+o.Position[1] < 1 {
+			c.problem("warning", o.ID, "%s goes below height 0, where the game's own ground ends: it is drawn the studio's way. scene_raise lifts the whole area", o.Name)
+			continue
+		}
+		if math.Abs(o.Position[0])+f.SizeX()/2 > teraSize*2 || math.Abs(o.Position[2])+f.SizeZ()/2 > teraSize*2 {
+			continue // (past the largest of the game's)
+		}
+		if t.Far() {
+			far = append(far, p)
+		} else {
+			near = append(near, p)
 		}
 	}
-	lo, _ := f.Range()
-	if math.Abs(o.Position[0])+f.SizeX()/2 > teraSize/2 || math.Abs(o.Position[2])+f.SizeZ()/2 > teraSize/2 {
+	return append(near, far...)
+}
+
+// gameGround makes a zone's terrains its ground in the game's own way, all of them one. False: this one is drawn the
+// studio's way.
+func (c *compiler) gameGround(s *core.Scene, o *core.Object) bool {
+	g := c.grounds[s.ID]
+	if s.Zone == nil || c.look.raw == nil || g == nil {
 		return false
 	}
-	if lo+o.Position[1] < 1 {
-		c.problem("warning", o.ID, "%s goes below height 0, where the game's own ground ends: it is drawn the studio's way. scene_raise lifts the whole area", o.Name)
-		return false
+	if g.teraOf == nil {
+		g.teraOf = map[string]bool{}
+		parts := c.teraParts(s)
+		if len(parts) == 0 {
+			return false
+		}
+		if err := c.teraMake(s, g, parts); err != nil {
+			c.problem("warning", o.ID, "%s: drawn the studio's way: %v", o.Name, err)
+			return false
+		}
+		for _, p := range parts {
+			g.teraOf[p.o.ID] = true
+		}
 	}
-	like, err := c.look.raw(teraLike)
+	return g.teraOf[o.ID]
+}
+
+// teraLikes are scenes of the game's of 1000, 2000 and 4000 metres, by how often 500 goes into them halved.
+var teraLikes = map[int]string{1: teraLike, 2: "TerrainArc/DesertColossus.tscb", 3: "TerrainArc/HyruleField_02.tscb"}
+
+func (c *compiler) teraMake(s *core.Scene, g *ground, parts []*teraPart) error {
+	size, whole := 1, teraSize
+	for _, p := range parts {
+		for math.Abs(p.o.Position[0])+p.f.SizeX()/2 > whole/2 || math.Abs(p.o.Position[2])+p.f.SizeZ()/2 > whole/2 {
+			size, whole = size+1, whole*2
+		}
+	}
+	like, err := c.look.raw(teraLikes[size])
 	if err != nil {
-		c.problem("warning", o.ID, "%s: drawn the studio's way: %v", o.Name, err)
-		return false
+		return err
 	}
 	base, _ := ageOf(s.Map)
 	type job struct {
@@ -107,32 +176,35 @@ func (c *compiler) gameGround(s *core.Scene, o *core.Object, f *terrain.Field) b
 		h, m        []byte
 	}
 	var jobs []*job
-	for level := 0; level < 4; level++ {
-		n := 1 << level
-		side := teraSize / float64(n)
-		for z := 0; z < n; z++ {
-			for x := 0; x < n; x++ {
-				if level == 3 { // (the smallest only where there is something to see)
-					w := 2 * side
-					x0, z0 := float64(x/2)*w-teraSize/2, float64(z/2)*w-teraSize/2
-					if x0 > o.Position[0]+f.SizeX()/2 || x0+w < o.Position[0]-f.SizeX()/2 || z0 > o.Position[2]+f.SizeZ()/2 || z0+w < o.Position[2]-f.SizeZ()/2 {
-						continue
-					}
-				}
-				j := &job{level: level, x: x, z: z}
-				j.sq = &tera.Square{X: float32(((float64(x)+.5)*side - teraSize/2) / tera.Unit), Z: float32(((float64(z)+.5)*side - teraSize/2) / tera.Unit), Side: float32(side / tera.Unit),
-					Name: tera.Name(level, x, z), Has: []uint32{tera.HasHeights, tera.HasNormals, tera.HasGrounds, tera.HasShade, tera.HasLight}}
-				jobs = append(jobs, j)
+	var cut func(level, x, z int)
+	cut = func(level, x, z int) {
+		side := whole / float64(int(1)<<level)
+		mx, mz := (float64(x)+.5)*side-whole/2, (float64(z)+.5)*side-whole/2
+		jobs = append(jobs, &job{level: level, x: x, z: z, sq: &tera.Square{X: float32(mx / tera.Unit), Z: float32(mz / tera.Unit), Side: float32(side / tera.Unit),
+			Name: tera.Name(size, level, x, z), Has: []uint32{tera.HasHeights, tera.HasNormals, tera.HasGrounds, tera.HasShade, tera.HasLight}}})
+		// (fine where Link walks, coarser the farther from there)
+		far := 1e9
+		for _, p := range parts {
+			d := math.Hypot(max(0, math.Abs(mx-p.o.Position[0])-p.f.SizeX()/2-side/2), max(0, math.Abs(mz-p.o.Position[2])-p.f.SizeZ()/2-side/2))
+			if p.o.Terrain.Far() && len(parts) > 1 {
+				continue
+			}
+			far = min(far, d)
+		}
+		if side > 126 && (far <= 0 || side > max(125, far)) {
+			for i := 0; i < 4; i++ {
+				cut(level+1, 2*x+i%2, 2*z+i/2)
 			}
 		}
 	}
-	// (the squares of a size go by their number)
-	order := func(a, b *job) bool { return a.sq.Name < b.sq.Name }
-	for i := 1; i < len(jobs); i++ {
-		for k := i; k > 0 && order(jobs[k], jobs[k-1]); k-- {
-			jobs[k], jobs[k-1] = jobs[k-1], jobs[k]
+	cut(0, 0, 0)
+	sort.SliceStable(jobs, func(i, j int) bool {
+		if jobs[i].level != jobs[j].level {
+			return jobs[i].level < jobs[j].level
 		}
-	}
+		return jobs[i].sq.Name < jobs[j].sq.Name
+	})
+	const meet = 22.0 // metres in which the land round an area comes to meet it
 	var wg sync.WaitGroup
 	gate := make(chan struct{}, max(1, runtime.NumCPU()-1))
 	for _, j := range jobs {
@@ -141,24 +213,33 @@ func (c *compiler) gameGround(s *core.Scene, o *core.Object, f *terrain.Field) b
 			defer wg.Done()
 			gate <- struct{}{}
 			defer func() { <-gate }()
-			side := teraSize / float64(int(1)<<j.level)
-			x0, z0 := float64(j.x)*side-teraSize/2, float64(j.z)*side-teraSize/2
+			side := whole / float64(int(1)<<j.level)
+			x0, z0 := float64(j.x)*side-whole/2, float64(j.z)*side-whole/2
 			h, m := make([]float32, tera.Side*tera.Side), make([]tera.Ground, tera.Side*tera.Side)
 			low, high := math.Inf(1), math.Inf(-1)
 			for q := 0; q < tera.Side; q++ {
 				for p := 0; p < tera.Side; p++ {
-					x, z := x0+float64(p-tera.Border)/256*side-o.Position[0], z0+float64(q-tera.Border)/256*side-o.Position[2]
+					x, z := x0+float64(p-tera.Border)/256*side, z0+float64(q-tera.Border)/256*side
 					i := q*tera.Side + p
-					v, in := f.Height(x, z)
-					if !in {
-						m[i] = tera.Ground{Of: [4]uint8{teraSteep}, Much: [4]uint8{255}}
-						low, high = min(low, 0), max(high, 0)
-						continue
+					v, lies, left := 0.0, func() tera.Ground { return tera.Ground{Of: [4]uint8{teraSteep}, Much: [4]uint8{255}} }, 1.0
+					for _, t := range parts {
+						d := t.over(x, z)
+						if d >= meet {
+							continue
+						}
+						hh, of := t.at(x, z)
+						k := left * (1 - rise(0, meet, d))
+						v, left = v+k*hh, left-k
+						if k > .5+.35*(soft(x, z, 6, 9)-.5) || k >= left && k > .3 {
+							lies = of
+						}
+						if left < 1e-6 {
+							break
+						}
 					}
-					v += o.Position[1]
 					h[i] = float32(v)
 					low, high = min(low, v), max(high, v)
-					m[i] = teraMix(f, lay, x, z)
+					m[i] = lies()
 				}
 			}
 			j.sq.Low, j.sq.High = float32(low/tera.Tall), float32(high/tera.Tall)
@@ -172,21 +253,18 @@ func (c *compiler) gameGround(s *core.Scene, o *core.Object, f *terrain.Field) b
 	}
 	b, err := tera.Scene(like, l)
 	if err != nil {
-		c.problem("warning", o.ID, "%s: drawn the studio's way: %v", o.Name, err)
-		return false
+		return err
 	}
 	c.files["romfs/TerrainArc/"+base+".tscb"] = b
-	for _, j := range jobs {
+	for _, j := range jobs { // (every one of its tiles has its light, as the game's do)
 		c.files["romfs/TerrainArc/"+base+"/"+j.sq.Name+".hght"] = j.h
 		c.files["romfs/TerrainArc/"+base+"/"+j.sq.Name+".mate"] = j.m
-	}
-	for _, j := range jobs { // (every one of its tiles has its light, as the game's do)
 		for _, k := range []string{"child.bake_ao.extm", "child.bake_gi.extm"} {
 			c.aliases = append(c.aliases, alias{teraLight + k, "TerrainArc/" + base + "/" + j.sq.Name + "." + k})
 		}
 	}
 	g.tera = base
-	return true
+	return nil
 }
 
 // teraMix is what lies at a place.
@@ -254,7 +332,7 @@ func (c *compiler) swim(s *core.Scene, o *core.Object) {
 	}
 	deep := 30.0
 	for _, t := range s.Objects {
-		if t.Terrain == nil {
+		if t.Terrain == nil || t.Terrain.Far() {
 			continue
 		}
 		if f, err := core.LoadTerrain(c.dir, t.Terrain); err == nil {

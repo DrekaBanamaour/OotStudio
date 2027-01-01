@@ -40,14 +40,16 @@ type cellKey [3]byte // z, y, x: in the order the cells stand
 type patch [12]byte
 
 // cellOf is the cell a point of the world is in, and a patch that stands there.
-func cellOf(p [3]float64) (k cellKey, q patch, ok bool) {
+func cellOf(p [3]float64) (k cellKey, q patch, ok bool) { return cellIn(p, TurfGrid) }
+
+func cellIn(p [3]float64, grid float64) (k cellKey, q patch, ok bool) {
 	for i := range p {
-		cell := math.Floor(p[i] / TurfGrid)
+		cell := math.Floor(p[i] / grid)
 		if cell < -127 || cell > 128 {
 			return k, q, false
 		}
 		k[2-i] = byte(int(cell) + 127)
-		q[i] = byte(math.Min(255, math.Floor((p[i]/TurfGrid-cell)*256)))
+		q[i] = byte(math.Min(255, math.Floor((p[i]/grid-cell)*256)))
 	}
 	return k, q, true
 }

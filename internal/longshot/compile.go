@@ -49,6 +49,22 @@ var gearTS []byte
 //go:embed runtime/live.ts
 var liveTS []byte
 
+//go:embed runtime/sky.ts
+var skyTS []byte
+
+//go:embed runtime/days.ts
+var daysTS []byte
+
+// rtSky is a thing in an area's sky, as the runtime hangs it.
+type rtSky struct {
+	Map string `json:"map"`
+	*core.SkyThing
+}
+type rtDays struct {
+	Maps []string `json:"maps"`
+	*core.Days
+}
+
 type prop struct {
 	ID        string            `json:"id"`
 	Mesh      string            `json:"mesh,omitempty"`
@@ -65,7 +81,8 @@ type solids struct {
 	From       string         `json:"from"`
 	Mesh       map[string]any `json:"mesh,omitempty"`
 	Remove     []string       `json:"remove,omitempty"`
-	Components map[string]any `json:"components"`
+	Components map[string]any `json:"components,omitempty"`
+	Skin       map[string]any `json:"skin,omitempty"`
 }
 type place struct {
 	ID          string         `json:"id"`
@@ -470,6 +487,11 @@ func (c *compiler) object(s *core.Scene, o *core.Object) {
 				return
 			}
 		}
+		if s.Zone != nil {
+			if a := c.steady(o.Actor); a != "" {
+				l.Actor, l.Prop = "", a
+			}
+		}
 		c.put(s, o.ID, "actor", l)
 	case core.KindCollision:
 		box(0, geom.Solid{Center: geom.V3{0, size[1] / 2, 0}, Size: size})
@@ -730,6 +752,8 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		*rtStory
 		Title *core.Title `json:"title,omitempty"`
 		Music []areaMusic `json:"music,omitempty"`
+		Sky   []rtSky     `json:"sky,omitempty"`
+		Days  *rtDays     `json:"days,omitempty"`
 	}{Scenes: []rtScene{}}
 	if start != "" && !release {
 		rt.Start = &start
@@ -812,6 +836,18 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 				at = r.Spawn.Position
 			}
 			c.areaMusic(s)
+			for _, x := range s.Sky {
+				if x.OfGame && release {
+					c.problem("error", s.ID, "%s is made of a game's own model, which stays on this PC: a mod others can install needs one of your own in the sky", x.Name)
+				}
+				rt.Sky = append(rt.Sky, rtSky{s.Map, x})
+			}
+			if p.Days != nil {
+				if rt.Days == nil {
+					rt.Days = &rtDays{Days: p.Days}
+				}
+				rt.Days.Maps = append(rt.Days.Maps, s.Map)
+			}
 			err := c.zone(s, at)
 			if err == nil {
 				r.Go, err = c.goTo(s.Map, startName)
@@ -885,7 +921,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 			perms = append(perms, "save.flags")
 		}
 		extra += "content = \"src/content.ts\"\n"
-		if !warps && len(p.Songs) == 0 && !hasScripts(p) && len(rt.Gear) == 0 && !rt.any() && rt.Title == nil && len(rt.Music) == 0 && release { // (with an entry the runtime is named there)
+		if !warps && len(p.Songs) == 0 && !hasScripts(p) && len(rt.Gear) == 0 && !rt.any() && rt.Title == nil && len(rt.Music) == 0 && len(rt.Sky) == 0 && rt.Days == nil && release { // (with an entry the runtime is named there)
 			extra += "runtime = \"js\"\nmultiplayer = \"all\"\n"
 		}
 		if c.places == nil {
@@ -935,7 +971,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 	if c.seats > 0 {
 		rt.Seen = []string{firstPlace}
 	}
-	run := warps || c.seats > 0 || len(rt.Songs) > 0 || len(rt.Gear) > 0 || rt.any() || rt.Title != nil || len(rt.Music) > 0 || len(scripts) > 0 // (a mod to share needs a script only for these)
+	run := warps || c.seats > 0 || len(rt.Songs) > 0 || len(rt.Gear) > 0 || rt.any() || rt.Title != nil || len(rt.Music) > 0 || len(rt.Sky) > 0 || rt.Days != nil || len(scripts) > 0 // (a mod to share needs a script only for these)
 	if run || !release {
 		// (what the scripts it ships ask for: TestPermissions holds the two together)
 		perms = append(perms, "state.read", "state.write", "actors.read", "actors.write")
@@ -955,6 +991,29 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 			entry = "src/entry.ts"
 		}
 		extra += "runtime = \"js\"\nentry = " + js(entry) + "\nmultiplayer = \"all\"\n"
+		c.files["src/sky.ts"] = []byte("// Made by OOT Studio: nothing hangs in the sky.\nexport type SkyThing = any;\nexport const sky = (..._: unknown[]): void => {};\n")
+		c.files["src/days.ts"] = []byte("// Made by OOT Studio: the project counts no days.\nexport type Days = any;\nexport const day = (): number => 0;\nexport const days = (..._: unknown[]): void => {};\n")
+		asks := func(l ...string) {
+			for _, x := range l {
+				if !slices.Contains(perms, x) {
+					perms = append(perms, x)
+				}
+			}
+		}
+		if len(rt.Sky) > 0 {
+			c.files["src/sky.ts"] = skyTS
+			asks("gfx.world", "state.read")
+		}
+		if rt.Days != nil {
+			c.files["src/days.ts"] = daysTS
+			asks("ui.hud")
+			if len(rt.Days.Masks)+len(rt.Days.People) > 0 {
+				asks("ui.pausemenu")
+			}
+			if release {
+				asks("items.read")
+			}
+		}
 		c.files["src/main.ts"], c.files["src/songs.ts"], c.files["src/gear.ts"] = mainTS, listener, []byte("// Made by OOT Studio: the project has no equipment with powers.\nexport type Gear = any;\nexport const equip = (..._: unknown[]): void => {};\n")
 		c.files["src/title.ts"] = []byte("// Made by OOT Studio: the title screen is the game's own.\nexport type Title = any;\nexport const title = (..._: unknown[]): void => {};\n")
 		if rt.Title != nil {
@@ -1043,7 +1102,7 @@ func writeMod(dir string, files map[string][]byte) (changed bool, err error) {
 		return false, err
 	}
 	live := func(f string) bool {
-		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/title.ts" || f == "src/music.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
+		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/days.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
 	}
 	err = filepath.WalkDir(dir, func(f string, d os.DirEntry, e error) error {
 		if e != nil || d.IsDir() {

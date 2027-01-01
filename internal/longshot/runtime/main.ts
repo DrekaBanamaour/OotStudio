@@ -11,13 +11,15 @@ import { tell } from "./story.ts";
 import { title, type Title } from "./title.ts";
 import { music, type AreaMusic } from "./music.ts";
 import { equip, type Gear } from "./gear.ts";
+import { sky, type SkyThing } from "./sky.ts";
+import { days, type Days } from "./days.ts";
 
 type V3 = [number, number, number];
 interface Spawn { position: V3; yaw: number }
 interface Warp { id: string; position: V3; yaw: number; size: V3; scene?: string; map?: string; go?: string }
 /** `go`: the event that leads to a zone, a map of the project's own; `low`: below it Link has fallen out of the zone. */
 interface Scene { id: string; map: string; age: "child" | "adult" | null; spawn: Spawn | null; warps: Warp[]; go?: string; low?: number }
-interface Data { scenes: Scene[]; start: string | null; songs?: Song[]; kit?: Kit; gear?: Gear[]; own?: { [id: string]: string }; cutscenes?: unknown[]; events?: unknown[]; things?: { [id: string]: unknown }; title?: Title; music?: AreaMusic[]; seen?: string[] }
+interface Data { scenes: Scene[]; start: string | null; songs?: Song[]; kit?: Kit; gear?: Gear[]; own?: { [id: string]: string }; cutscenes?: unknown[]; events?: unknown[]; things?: { [id: string]: unknown }; title?: Title; music?: AreaMusic[]; sky?: SkyThing[]; days?: Days; seen?: string[] }
 /** What Link is to have as a playtest starts: a count of each item, 0 takes it from him. */
 export interface Kit { items: { item: string; count: number }[]; life?: number; maxLife?: number; rupees?: number }
 
@@ -183,6 +185,8 @@ files.json("data/studio.json").then((d) => {
   listen(studio.data.songs ?? [], where, take);
   title(studio.data.title);
   music(studio.data.music);
+  days(studio.data.days);
+  sky(studio.data.sky);
   tell(studio.data, { where, take, put, settled: () => !settling && !/^(travelling|changing age|settling)$/.test(studio.phase), onSong });
   if (studio.data.start) void goScene(studio.data.start).catch((e) => { studio.phase = "failed"; studio.error = String(e); });
 }, (e) => { studio.phase = "failed"; studio.error = String(e); });

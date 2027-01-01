@@ -1,0 +1,90 @@
+package core
+
+import (
+	"context"
+	"math"
+)
+
+func init() {
+	op("sky_set", 0, "What hangs in the sky of an area of the project's own: models drawn by themselves over the world, which the game's sun does not light and which throw no shadow. A falling moon is one: ring goes out from it in waves, shake trembles it, nears makes it larger each of the three days (days_set). Gives the whole list; an empty one takes all down. Each model is a .glb whose colours are its own light (emissive), at most 2048 pixels a picture.", func(_ context.Context, c *Call, in struct {
+		sceneRef
+		Things []SkyThing `json:"things" req:"1" doc:"file and ring: a .glb on this PC to bring in, or one the project has (media/...). at in metres; yaw, pitch in degrees."`
+	}) (any, error) {
+		return c.S.Edit(c.By, "Change the sky", func(t *Tx) (any, error) {
+			s, err := t.Scene(in.Scene)
+			if err != nil {
+				return nil, err
+			}
+			if s.Zone == nil {
+				return nil, Errf("bad_argument", "%s is one of the game's own maps: only an area of the project's own has a sky to hang things in", s.Name)
+			}
+			if len(in.Things) > 8 {
+				return nil, Errf("limit", "at most 8 things in a sky")
+			}
+			l := []*SkyThing{}
+			for i := range in.Things {
+				x := in.Things[i]
+				if x.Name == "" {
+					x.Name = "Sky thing"
+				}
+				if x.Scale == 0 {
+					x.Scale = 1
+				}
+				if !finite(x.At) || !(x.Scale >= .001 && x.Scale <= 1000) || math.IsNaN(x.Yaw+x.Pitch+x.Every+x.Reach+x.Shake+x.Nears) || x.Every < 0 || x.Reach < 0 || x.Nears < 0 || x.Nears > 2 || math.Abs(x.Shake) > 50 {
+					return nil, Errf("bad_argument", "%s: numbers out of range", x.Name)
+				}
+				if x.File, err = bring(t.s.dir, x.File, NewID("sky-"), 48<<20, map[string]string{".glb": "glTF"}); err != nil {
+					return nil, err
+				}
+				if x.Ring != "" {
+					if x.Ring, err = bring(t.s.dir, x.Ring, NewID("ring-"), 16<<20, map[string]string{".glb": "glTF"}); err != nil {
+						return nil, err
+					}
+				}
+				l = append(l, &x)
+			}
+			s.Sky = l
+			return l, nil
+		})
+	})
+	op("days_set", 0, "A story of three days in the project's own areas: clock, the three-day dial at the foot of the picture; cards, a card at each dawn; masks and people, pages of the pause menu with a place for each mask and a row for each person. off takes it all away. The days go by with the game's own hour.", func(_ context.Context, c *Call, in struct {
+		Off    bool     `json:"off"`
+		Clock  *bool    `json:"clock"`
+		Cards  *bool    `json:"cards"`
+		Masks  []Mask   `json:"masks" doc:"name, and item: the game's item it is when it has one, such as Item_Mask_Bunny."`
+		People []Person `json:"people"`
+	}) (any, error) {
+		return c.S.Edit(c.By, "Change the three days", func(t *Tx) (any, error) {
+			if in.Off {
+				t.P.Days = nil
+				return map[string]any{"off": true}, nil
+			}
+			d := Days{Clock: true, Cards: true}
+			if t.P.Days != nil {
+				d = *t.P.Days
+			}
+			if in.Clock != nil {
+				d.Clock = *in.Clock
+			}
+			if in.Cards != nil {
+				d.Cards = *in.Cards
+			}
+			if in.Masks != nil {
+				d.Masks = in.Masks
+			}
+			if in.People != nil {
+				d.People = in.People
+			}
+			if len(d.Masks) > 24 || len(d.People) > 14 {
+				return nil, Errf("limit", "at most 24 masks and 14 people")
+			}
+			for _, m := range d.Masks {
+				if m.Name == "" || len(m.Name) > 40 || m.Item != "" && !itemRe.MatchString(m.Item) {
+					return nil, Errf("bad_argument", "a mask has a name, and item is one of the game's by its name")
+				}
+			}
+			t.P.Days = &d
+			return d, nil
+		})
+	})
+}

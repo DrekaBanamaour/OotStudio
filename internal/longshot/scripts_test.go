@@ -42,8 +42,8 @@ func TestLongshotTakesOurBuilds(t *testing.T) {
 	for _, x := range []struct {
 		name                         string
 		songs, scripts, release, all bool
-	}{{"plain", false, false, false, false}, {"songs", true, false, false, false}, {"scripts", false, true, false, false}, {"all", true, true, false, true},
-		{"release scripts", false, true, true, false}, {"items", false, false, false, false}, {"release items", false, false, true, false}, {"release", false, false, true, false}, {"release songs", true, false, true, false}} {
+	}{{"days", false, false, false, false}, {"plain", false, false, false, false}, {"songs", true, false, false, false}, {"scripts", false, true, false, false}, {"all", true, true, false, true},
+		{"release scripts", false, true, true, false}, {"items", false, false, false, false}, {"release items", false, false, true, false}, {"release days", false, false, true, false}, {"release", false, false, true, false}, {"release songs", true, false, true, false}} {
 		p, sc, maps := sample()
 		if x.songs {
 			p.Songs = []*core.Song{{ID: "s", Name: "S", Notes: []string{"a", "up", "a"}, Effect: core.SongEffect{Kind: "heal"}}}
@@ -60,6 +60,17 @@ export default () => { game.after(0.5, () => { glow("#ff4d00"); log.info("lights
 				{ID: "mine", Name: "Mine", Enabled: true, Source: myScript}, {ID: "off", Name: "Off", Source: "syntax error ("}}
 		}
 		pdir := t.TempDir()
+		if strings.Contains(x.name, "days") {
+			p.Days = &core.Days{Clock: true, Cards: true, Masks: []core.Mask{{Name: "Bunny Hood", Item: "Item_Mask_Bunny"}, {Name: "Stone Mask"}}, People: []core.Person{{Name: "Anju", Where: "Inn"}}}
+			sc[0].Zone = &core.Zone{Like: "HyruleField_Child", Reach: 100}
+			sc[0].Sky = []*core.SkyThing{{Name: "Moon", File: "media/moon.glb", Ring: "media/moon.glb", At: core.Vec3{0, 900, 0}, Scale: 7, Nears: .1, Shake: .5}}
+			_ = os.MkdirAll(filepath.Join(pdir, "files", "media"), 0o755)
+			moon, err := os.ReadFile(os.Getenv("SKY_GLB")) // (one of ours that is not in the repository, if there is one)
+			if err != nil {
+				moon = geom.Bounds(geom.V3{1, 1, 1}).GLB()
+			}
+			_ = os.WriteFile(filepath.Join(pdir, "files", "media", "moon.glb"), moon, 0o644)
+		}
 		if strings.Contains(x.name, "items") {
 			im := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 			f, _ := os.Create(filepath.Join(pdir, "i.png"))
@@ -100,6 +111,22 @@ export default { "lights": { fake: true, run: async (game, assert) => {
   await game.frames(1500); const b = game.faults.map((f) => f.message).join("|") + game.logs.map((l) => l.text).join("|");
   assert.match(b, /lights 56/, b); assert.match(b, /lights after 0/, b); assert.equal(game.faults.length, 0, b);
 } } } satisfies Tests;
+`)
+		}
+		if x.name == "days" {
+			files["test/t.test.ts"] = []byte(`import type { Tests } from "longshot/testing";
+export default { "days": { fake: true, run: async (game, assert) => {
+  const map: string = MAP;
+  game.enterMap(map, { age: "child" }).setPlayer({ life: 12, maxLife: 12, position: { x: 0, y: 200, z: 0 } }); await game.frames(200);
+  const l = () => game.logs.map((x) => x.text).join("|") + game.faults.map((f) => f.message).join("|");
+  assert.equal(game.faults.length, 0, l());
+  for (let i = 0; i < 60 && !/hangs over|moon.glb:/.test(l()); i++) await game.frames(200); // (the model is read beside the game's own time)
+  await game.frames(120);
+  assert.equal(game.faults.length, 0, l());
+  assert.ok(/hangs over/.test(l()), "nothing hangs: " + l());
+  assert.ok(!/studio: (the clock|the page|the day)/.test(l()), l());
+} } } satisfies Tests;
+const MAP = ` + js(sc[0].Map) + `;
 `)
 		}
 		if x.name == "items" {

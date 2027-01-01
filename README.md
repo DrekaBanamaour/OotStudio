@@ -60,6 +60,14 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.4.0
+- **Far woods stand where they are put.** The game's far trees are counted in squares of 32 metres, not of 8 as its grass is: the studio laid them out four times too far and too high, in the sky.
+- **Land to look at.** A terrain with solid `none` is the country round an area: part of the same ground, as far as 2 km out, drawn coarser the farther it is, and it comes to meet the area's own edge. Link does not walk there and nothing grows on it by itself.
+- **sky_set** hangs a model in an area's sky: drawn by itself over the world, so the sun does not light it and it throws no shadow. It can tremble, send waves out from it and be larger each day.
+- **days_set** is a story of three days: a clock at the foot of the picture, a card at each dawn, and pages of the pause menu for masks and for people.
+- **Houses of the game's keep all their parts** (up to 28; it was 12, and walls were missing).
+- Three of the game's trees that turn into a flat picture a little way off, and flickered between the two, keep their shape.
+
 ## New in 1.3.1
 - **A model that takes the place of one of the game's things** keeps its own relief and sheen (name-normal.png and name-rough.png beside a .lsmesh), and is seen in the shop, in the chest and on the ground too.
 - asset_import `ofGame`: a model made of a game's own plays here, and no mod is exported with it.
