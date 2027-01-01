@@ -38,7 +38,7 @@ import (
 //go:embed all:web/dist
 var web embed.FS
 
-const version = "1.1.0"
+const version = "1.1.1"
 
 // The port agents are told of; another is taken only when some other program has it.
 const usualPort = 47820
@@ -165,6 +165,7 @@ func main() {
 		return c.Start()
 	})
 	st.Updater.Tidy()
+	sweep(filepath.Join(root, "cache", "uploads"), 48*time.Hour)
 	st.OpenLast()
 	dist, _ := fs.Sub(web, "web/dist")
 	srv := &server.Server{S: st, Web: dist, Catalog: eng.CatalogDir, Version: version, Port: at}
@@ -226,6 +227,16 @@ func main() {
 			if !busy() {
 				return
 			}
+		}
+	}
+}
+
+// sweep removes what was on its way into projects some days ago: each project has its own copy.
+func sweep(dir string, old time.Duration) {
+	l, _ := os.ReadDir(dir)
+	for _, e := range l {
+		if i, err := e.Info(); err == nil && !e.IsDir() && time.Since(i.ModTime()) > old {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
 }

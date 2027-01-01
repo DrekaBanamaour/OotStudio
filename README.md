@@ -58,6 +58,9 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one. `build.bat` builds it on Windows with the window of before.
 
+## New in 1.1.1
+- Files left over from adding music and models are cleared away by themselves after two days. They had grown to hundreds of megabytes.
+
 ## New in 1.1.0
 - **A main menu**: continue, projects with their pictures, playtest, options and updates, over your own scene turning slowly. Click the OOT Studio name at the top left to come back to it.
 - **The studio updates itself.** It looks here on GitHub for a newer version, and one button fetches it, checks it, puts it in place and opens again with your project. It is always called "OOT Studio.exe" from now on; the version before is kept in data\previous.
