@@ -7,13 +7,17 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"ootstudio/internal/chart"
 	"ootstudio/internal/core"
@@ -164,10 +168,11 @@ type compiler struct {
 	notes               []note   // texts in the game's message files
 	menuOps, captureOps []string // the zones' places on the map screen
 	pageOps, flagOps    []string
-	visits              []string        // the zones' maps, for the game's list of places visited
-	used                map[string]bool // the places the project's scenes are in, by their maps' name without the age
-	gears               any             // the items, for what they name
-	seats               int             // how many of mapSeats are taken or passed over
+	visits              []string           // the zones' maps, for the game's list of places visited
+	used                map[string]bool    // the places the project's scenes are in, by their maps' name without the age
+	dressed             map[string]dressed // the materials made already
+	gears               any                // the items, for what they name
+	seats               int                // how many of mapSeats are taken or passed over
 
 	noLogo bool                // the title screen without the game's logo
 	loose  map[string]bool     // the objects events take away or bring, by id: each solid by itself
@@ -211,6 +216,72 @@ func short(b ...[]byte) string {
 
 // textures writes a material's images once and gives their paths.
 func (c *compiler) textures(m *core.Material) (map[string]string, error) {
+	t, ok := c.dressed[m.ID]
+	if !ok {
+		t.art, t.err = c.art(m)
+		c.dressed[m.ID] = t
+	}
+	if t.err != nil {
+		return nil, t.err
+	}
+	out := map[string]string{}
+	for k, b := range t.art {
+		if b != nil {
+			f := "surfaces/" + short(b) + ".png"
+			c.files[f], out[k] = b, f
+		}
+	}
+	return out, nil
+}
+
+type dressed struct {
+	art map[string][]byte
+	err error
+}
+
+// wardrobe makes the images of the materials the scenes wear, on all cores: each takes a good part of a second, and
+// each is made once a build however many objects wear it.
+func (c *compiler) wardrobe(scenes []*core.Scene) {
+	c.dressed = map[string]dressed{}
+	want := map[string]*core.Material{}
+	add := func(id string) {
+		if m := c.p.Material(id); m != nil {
+			want[id] = m
+		}
+	}
+	for _, s := range scenes {
+		if !s.Enabled {
+			continue
+		}
+		for _, o := range s.Objects {
+			add(o.Material)
+			if o.Terrain != nil {
+				for _, l := range o.Terrain.Layers {
+					add(l.Material)
+				}
+			}
+		}
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	gate := make(chan struct{}, runtime.NumCPU())
+	for id, m := range want {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			gate <- struct{}{}
+			defer func() { <-gate }()
+			a, err := c.art(m)
+			mu.Lock()
+			c.dressed[id] = dressed{a, err}
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+}
+
+// art makes a material's images. It changes nothing, so several are made at once.
+func (c *compiler) art(m *core.Material) (map[string][]byte, error) {
 	tint, err := geom.Color(m.Color)
 	if err != nil {
 		return nil, err
@@ -264,20 +335,9 @@ func (c *compiler) textures(m *core.Material) (map[string]string, error) {
 			nrm, rgh = geom.Repeat(nrm, m.Over), geom.Repeat(rgh, m.Over)
 		}
 	}
-	out := map[string]string{}
-	put := func(k string, b []byte) {
-		if b == nil {
-			return
-		}
-		f := "surfaces/" + short(b) + ".png"
-		c.files[f] = b
-		out[k] = f
-	}
-	put("basecolor", base)
-	put("normal", nrm)
-	put("roughness", rgh)
+	out := map[string][]byte{"basecolor": base, "normal": nrm, "roughness": rgh}
 	if m.Metallic > 0 {
-		put("metallic", geom.Flat(m.Metallic))
+		out["metallic"] = geom.Flat(m.Metallic)
 	}
 	return out, nil
 }
@@ -633,6 +693,13 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 	c := &compiler{p: p, used: used, dir: projectDir, look: ask, release: release, files: map[string][]byte{}, known: map[string]bool{}, told: map[string]bool{}, patches: map[string][]string{}, maps: maps,
 		grounds: map[string]*ground{}, parts: map[string][]rtPart{}, rows: map[string][]string{},
 		rep: &core.BuildReport{Problems: []core.Problem{}}}
+	began := time.Now()
+	lap := func(what string) {
+		log.Printf("build: %s in %.1f s", what, time.Since(began).Seconds())
+		began = time.Now()
+	}
+	c.wardrobe(scenes)
+	lap("materials")
 	rt := struct {
 		Scenes []rtScene         `json:"scenes"`
 		Start  *string           `json:"start"`
@@ -812,7 +879,9 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 			c.files["src/content.ts"] = append(append(c.files["src/content.ts"], "// (texts in the game's own window"...), talks...)
 		}
 		c.gears = items
+		lap("scenes")
 		c.quick()
+		lap("textures packed")
 		c.files["data/content.json"] = []byte(js(map[string]any{"props": c.props, "solids": append([]solids{}, c.solids...), "places": c.places, "items": append([]*gear{}, items...), "aliases": append([]alias{}, c.aliases...), "talks": append([]talk{}, c.talks...), "music": c.music, "notes": append([]note{}, c.notes...)}) + "\n")
 	}
 	names := []string{}

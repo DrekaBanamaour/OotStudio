@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -176,6 +177,7 @@ func (a *Adapter) build(ctx context.Context, p *core.Project, scenes []*core.Sce
 		return nil, err
 	}
 	zw := a.zoneWay()
+	began := time.Now()
 	files, rep := compile(p, scenes, projectDir(dir), maps, start, release, look{slow: a.slow(), raw: func(n string) ([]byte, error) {
 		got, bad := a.Extract(ctx, n)
 		return got[n], bad[n]
@@ -207,6 +209,8 @@ func (a *Adapter) build(ctx context.Context, p *core.Project, scenes []*core.Sce
 	if !rep.OK {
 		return rep, nil
 	}
+	log.Printf("build: %d files made in %.1f s", len(files), time.Since(began).Seconds())
+	defer func(t time.Time) { log.Printf("build: written and checked in %.1f s", time.Since(t).Seconds()) }(time.Now())
 	if a.extra != nil && !release {
 		if err := a.extra(files); err != nil {
 			return nil, err

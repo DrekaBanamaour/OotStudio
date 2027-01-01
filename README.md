@@ -60,6 +60,9 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.2.1
+- Building is much faster too: each material's pictures are made once a build, on all cores, not again for every object that wears it. A field of 950 objects went from over three minutes to 13 seconds.
+
 ## New in 1.2.0
 - **Playtests start much faster.** The studio packs the textures of your ground, buildings and models itself, on all of the PC's cores, each one once, and keeps them for the next time. Longshot used to do it as the game started, one after another: more than a second a piece, minutes for a large area. Options has a switch for it, should something of yours look wrong in the game.
 - **Build OOT Studio.exe** builds the studio on your own PC: open it, and it fetches the newest source from here, builds it, puts it in place and opens it.
