@@ -52,6 +52,7 @@ func init() {
 		Clock    *bool     `json:"clock"`
 		Cards    *bool     `json:"cards"`
 		Minutes  *float64  `json:"minutes" doc:"Real minutes a day takes in a playtest, 12 to 240; 0: as the game has it (12)."`
+		Sound    *string   `json:"sound" doc:"Heard as the card of a dawn comes up: a .wav or .ogg on this PC to bring in, or one the project has (media/...); empty: none."`
 		Home     *string   `json:"home" doc:"The scene a song that turns time back leads to."`
 		Masks    []Mask    `json:"masks" doc:"name; item, the game's item it is when it has one, such as Item_Mask_Bunny (it can be put on from the page); says, what it does; where, a hint until it is found."`
 		People   []Person  `json:"people" doc:"name, where, says; meets: when they are to be met, from and to in hours from the first dawn (0 to 72), and what."`
@@ -75,6 +76,14 @@ func init() {
 			if in.Minutes != nil {
 				if d.Minutes = *in.Minutes; d.Minutes != 0 && !(d.Minutes >= 12 && d.Minutes <= 240) {
 					return nil, Errf("bad_argument", "a day takes 12 to 240 minutes, or 0")
+				}
+			}
+			if in.Sound != nil {
+				if d.Sound = *in.Sound; d.Sound != "" {
+					var err error
+					if d.Sound, err = bring(t.s.dir, d.Sound, NewID("dawn-"), 16<<20, map[string]string{".ogg": "OggS", ".wav": "RIFF"}); err != nil {
+						return nil, err
+					}
 				}
 			}
 			if in.Home != nil {

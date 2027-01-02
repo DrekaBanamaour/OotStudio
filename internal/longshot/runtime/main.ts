@@ -7,7 +7,7 @@ import actors from "longshot/actors";
 import files from "longshot/files";
 import log from "longshot/log";
 import { listen, onSong, type Song } from "./songs.ts";
-import { tell } from "./story.ts";
+import { film, tell } from "./story.ts";
 import { title, type Title } from "./title.ts";
 import { music, type AreaMusic } from "./music.ts";
 import { equip, type Gear } from "./gear.ts";
@@ -187,7 +187,7 @@ files.json("data/studio.json").then((d) => {
   listen(studio.data.songs ?? [], where, take, turn, studio.data.quiet);
   title(studio.data.title);
   music(studio.data.music);
-  days(studio.data.days);
+  days(studio.data.days, film);
   sky(studio.data.sky);
   tell(studio.data, { where, take, put, settled: () => !settling && !/^(travelling|changing age|settling)$/.test(studio.phase), onSong });
   if (studio.data.start) void goScene(studio.data.start).catch((e) => { studio.phase = "failed"; studio.error = String(e); });

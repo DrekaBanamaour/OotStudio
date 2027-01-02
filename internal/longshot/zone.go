@@ -677,10 +677,21 @@ func (c *compiler) sunOverHills() {
 	}
 }
 
-// turns makes the events that set the game's clock, as the Sun's Song's does: one for each quarter of the day, and one that
+// turns makes the events that set the game's clock, as the Sun's Song's does: one for each hour, and one that
 // leads to the home scene at dawn.
 func (c *compiler) turns(d *rtDays, home *core.Scene) error {
-	d.Turns = map[string]string{}
+	d.Turns, d.Says = map[string]string{}, map[string]string{}
+	for _, t := range [][4]string{
+		{"slow", "Would you like to {red:slow} the flow of time?", "Yes", "No"}, {"slowed", "The flow of time has {red:slowed}."},
+		{"usual", "Would you like to return the flow of time\nto {red:normal}?", "Yes", "No"}, {"usualled", "Time flows at its {red:normal} pace again."},
+		{"back", "Would you like to return to the dawn of\nthe {red:First Day}?", "Yes", "No"}, {"late", "There is {red:no time left} to skip ahead to."},
+	} {
+		n, err := c.says(t[1], t[2], t[3])
+		if err != nil {
+			return err
+		}
+		d.Says[t[0]] = n
+	}
 	act := func(id, actor, name, next string, params map[string]any) map[string]any {
 		m := map[string]any{"op": "action", "id": id, "actor": actor, "action": name, "params": params}
 		if next != "" {
@@ -701,7 +712,7 @@ func (c *compiler) turns(d *rtDays, home *core.Scene) error {
 		}
 		return c.row("GameAnalyzedEventInfo", map[string]any{"op": "add", "key": name, "from": goEvent})
 	}
-	for _, h := range []int{0, 6, 12, 18} { // (an op's next is one before it)
+	for h := range 24 { // (an op's next is one before it)
 		if err := made(strconv.Itoa(h), fmt.Sprintf("OotStudio_Time_%02d", h), act("Rest", "EventSystemActor", "EventWait", "", map[string]any{"IsWaitEnd": true, "Frames": 2}),
 			act("People", "GameSystemActor", "EventAIScheduleNPCForceWarpToCurrentAnchor", "Rest", map[string]any{"IsWaitEnd": true}), set(h, "People")); err != nil {
 			return err

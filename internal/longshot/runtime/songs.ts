@@ -9,9 +9,10 @@ import { pad, press } from "longshot/input";
 import gfx from "longshot/gfx";
 import items from "longshot/items";
 import { Box, Text, h, mount } from "longshot/ui";
+import { say } from "./ask.ts";
 
 /** `notes`: by the buttons that play them in the usual layout, `l r a y x` from the lowest. */
-export interface Song { id: string; name: string; notes: string[]; scenes: string[]; does: string; scene?: string; map?: string; go?: string; event?: string; glow?: string; text?: string; time?: string }
+export interface Song { id: string; name: string; notes: string[]; scenes: string[]; does: string; scene?: string; map?: string; go?: string; event?: string; glow?: string; text?: string; time?: string; film?: string }
 
 const NOTES = ["l", "r", "a", "y", "x"] as const;
 /** The game's other layout for playing (its option Swap Ocarina-Playing Controls, "Classic") has the two low notes on
@@ -100,7 +101,7 @@ function say(s: Song): void {
   const ink = { font: "game", color: "#f6efff", textAlign: "center" } as const;
   try {
     mount(h(Box, { style: { size: { width: 1100 }, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, enter: { duration: .5, opacity: 0 }, exit: { duration: .6, opacity: 0 } } },
-      h(Text, { style: { ...ink, fontWeight: 500, fontSize: 44 } }, s.name), s.text ? h(Text, { style: { ...ink, fontWeight: 400, fontSize: 26, color: "#d6c3f5" } }, s.text) : null), { surface: "hud", region: "top", stack: false, for: 3.5, margin: 90 });
+      h(Text, { style: { ...ink, fontWeight: 500, fontSize: 44 } }, s.name)), { surface: "hud", region: "top", stack: false, for: 3.5, margin: 90 });
   } catch (e) { log.warn(`studio: the song's name: ${e}`); }
 }
 
@@ -114,7 +115,7 @@ function forget(quiet: readonly string[]): void {
 }
 
 /** Listens for the songs; `take` leads to a scene or a map. */
-export function listen(songs: readonly Song[], where: () => string | null, take: (s: Song) => Promise<string | null>, turn: (kind: string) => Promise<string>, quiet: readonly string[] = []): void {
+export function listen(songs: readonly Song[], where: () => string | null, take: (s: Song) => Promise<string | null>, turn: (kind: string, show?: string) => Promise<string>, quiet: readonly string[] = []): void {
   if (!songs.length || !has("input.pad.state")) return;
   const ear = new Ear(songs);
   let clock = 0, next = 0, down = new Set<string>(), waiting: { song: Song; until: number; away: number } | null = null;
@@ -155,8 +156,9 @@ export function listen(songs: readonly Song[], where: () => string | null, take:
   });
 }
 
-async function act(s: Song, take: (s: Song) => Promise<string | null>, turn: (kind: string) => Promise<string>): Promise<string> {
-  if (s.does === "time") return await turn(s.time ?? "");
+async function act(s: Song, take: (s: Song) => Promise<string | null>, turn: (kind: string, show?: string) => Promise<string>): Promise<string> {
+  if (s.text) await say(s.text);
+  if (s.does === "time") return await turn(s.time ?? "", s.film);
   if (s.does === "warp") return await take(s) ?? "warped";
   if (s.does === "event" && s.event) { const r = await game.playEvent(s.event); return r.played ? "started " + s.event : r.why ?? "refused"; }
   if (s.does === "heal") { const p = player.state(); return p?.maxLife && player.set({ life: p.maxLife }) ? "healed" : "not healed"; }

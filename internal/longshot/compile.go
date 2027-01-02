@@ -55,6 +55,9 @@ var passTS []byte
 //go:embed runtime/sky.ts
 var skyTS []byte
 
+//go:embed runtime/ask.ts
+var askTS []byte
+
 //go:embed runtime/days.ts
 var daysTS []byte
 
@@ -69,6 +72,7 @@ type rtSky struct {
 type rtDays struct {
 	Maps  []string          `json:"maps"`
 	Turns map[string]string `json:"turns,omitempty"` // the events that set the clock: by the hour, and back
+	Says  map[string]string `json:"says,omitempty"`  // and those that ask and tell, in the game's own window
 	*core.Days
 }
 
@@ -129,6 +133,7 @@ type rtSong struct {
 	Glow   string   `json:"glow,omitempty"` // the colour of its particles
 	Text   string   `json:"text,omitempty"`
 	Time   string   `json:"time,omitempty"`
+	Film   string   `json:"film,omitempty"`
 }
 
 // noteButton is the button of the game's controller that plays each note.
@@ -880,7 +885,14 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 	}
 	turns := false
 	for _, x := range p.Songs {
-		r := rtSong{ID: x.ID, Name: x.Name, Scenes: append([]string{}, x.Scenes...), Does: x.Effect.Kind, Event: x.Effect.Event, Text: x.Effect.Text, Time: x.Effect.Time}
+		r := rtSong{ID: x.ID, Name: x.Name, Scenes: append([]string{}, x.Scenes...), Does: x.Effect.Kind, Event: x.Effect.Event, Time: x.Effect.Time, Film: x.Effect.Cutscene}
+		if x.Effect.Text != "" {
+			n, err := c.says(x.Effect.Text, "", "")
+			if err != nil {
+				c.problem("error", "", "the song %s: %v", x.Name, err)
+			}
+			r.Text = n
+		}
 		if r.Time != "" {
 			if rt.Days == nil {
 				c.problem("error", "", "the song %s turns the days, and none go by in this build: days_set, and an area of the project's own", x.Name)
@@ -1019,7 +1031,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		if len(rt.Songs) > 0 || !release {
 			perms = append(perms, "input.read", "input.write", "gfx.world")
 		} else { // (nothing to listen for: a mod to share does not ask to read the controller)
-			listener = []byte("// Made by OOT Studio: the project has no songs.\nexport type Song = any;\nexport const listen = (..._: unknown[]): void => {};\nexport const onSong = (..._: unknown[]): void => {};\n")
+			listener = []byte("// Made by OOT Studio: the project has no songs.\nexport type Song = any;\nexport const listen = (..._: unknown[]): void => {};\nexport const onSong = (..._: unknown[]): void => {};\nexport const holding = false;\n")
 		}
 		// (a playtest's entry is the live link, which imports the scenes' script: one copy of both runs)
 		entry := "src/live.ts"
@@ -1032,7 +1044,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		}
 		extra += "runtime = \"js\"\nentry = " + js(entry) + "\nmultiplayer = \"all\"\n"
 		c.files["src/sky.ts"] = []byte("// Made by OOT Studio: nothing hangs in the sky.\nexport type SkyThing = any;\nexport const sky = (..._: unknown[]): void => {};\n")
-		c.files["src/days.ts"] = []byte("// Made by OOT Studio: the project counts no days.\nexport type Days = any;\nexport const day = (): number => 0;\nexport const pace = (): number => 0;\nexport const turn = async (..._: unknown[]): Promise<string> => \"the project counts no days\";\nexport const days = (..._: unknown[]): void => {};\n")
+		c.files["src/days.ts"] = []byte("// Made by OOT Studio: the project counts no days.\nexport type Days = any;\nexport const day = (): number => 0;\nexport const pace = (): number => 0;\nexport const dawning = (): boolean => false;\nexport const turn = async (..._: unknown[]): Promise<string> => \"the project counts no days\";\nexport const days = (..._: unknown[]): void => {};\n")
 		asks := func(l ...string) {
 			for _, x := range l {
 				if !slices.Contains(perms, x) {
@@ -1058,7 +1070,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 			if len(rt.Days.Masks) > 0 { // (a mask is put on from its page)
 				asks("state.write")
 			}
-			asks("ui.hud")
+			asks("ui.hud", "audio")
 			if len(rt.Days.Masks)+len(rt.Days.People) > 0 {
 				asks("ui.pausemenu")
 			}
@@ -1093,7 +1105,10 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 				}
 			}
 		} else {
-			c.files["src/story.ts"] = []byte("// Made by OOT Studio: the project has no events.\nexport const tell = (..._: unknown[]): void => {};\n")
+			c.files["src/story.ts"] = []byte("// Made by OOT Studio: the project has no events.\nexport const tell = (..._: unknown[]): void => {};\nexport const film = async (..._: unknown[]): Promise<void> => {};\n")
+		}
+		if len(rt.Songs) > 0 || !release || rt.Days != nil {
+			c.files["src/ask.ts"] = askTS
 		}
 		if len(rt.Gear) > 0 {
 			c.files["src/gear.ts"] = gearTS
@@ -1158,7 +1173,7 @@ func writeMod(dir string, files map[string][]byte) (changed bool, err error) {
 		return false, err
 	}
 	live := func(f string) bool {
-		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/pass.ts" || f == "src/days.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
+		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/pass.ts" || f == "src/days.ts" || f == "src/ask.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
 	}
 	err = filepath.WalkDir(dir, func(f string, d os.DirEntry, e error) error {
 		if e != nil || d.IsDir() {

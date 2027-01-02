@@ -60,6 +60,16 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.8.0
+
+- **Songs ask in the game's own text window**, in the look's colours, with its own Yes and No. A song's `text` is said there too; `{red:word}` is in the colour the game gives the words that matter.
+- **Song of Double Time**: the hour is picked on a painted timeline of the three days.
+- **Cutscenes for songs of time** (`song_update`, `effect.cutscene`), and cutscenes that play wherever Link stands (`around`). How to make them: [docs/SONG-OF-TIME-CUTSCENES.md](docs/SONG-OF-TIME-CUTSCENES.md).
+- **An area's music rests while the ocarina is out** and goes on from where it was. It is silent while the card of a new day is up, and begins after it.
+- `days_set sound`: a sound as the card of a new day comes up.
+- Masks Link does not have are shown as "???".
+- The world map: the paper that hides places not yet visited is taken off.
+
 ## New in 1.7.0
 
 - **How long a day takes** (`days_set minutes`, or under Atmosphere): 12 minutes is the game's own pace. In playtests only: the studio holds the game's clock back.

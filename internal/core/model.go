@@ -61,7 +61,8 @@ type Days struct {
 	People []Person `json:"people,omitempty"`
 	// how long a day is, in real minutes; 0: as the game has it. Only a playtest has it: the studio holds the clock back
 	Minutes float64 `json:"minutes,omitempty"`
-	Home    string  `json:"home,omitempty"` // the scene a song that turns time back takes Link to
+	Sound   string  `json:"sound,omitempty"` // heard as a dawn's card comes up: a file of the project's
+	Home    string  `json:"home,omitempty"`  // the scene a song that turns time back takes Link to
 	// pictures of the numerals the clock and the cards are written in; none: the game's title face has them
 	Numerals *Numerals `json:"numerals,omitempty"`
 }

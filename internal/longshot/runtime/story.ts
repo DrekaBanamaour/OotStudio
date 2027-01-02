@@ -19,7 +19,7 @@ export interface Step { t?: number; kind: string; for?: number; text?: string; s
   color?: string; in?: boolean; file?: string; volume?: number; strength?: number; flag?: string; value?: number; item?: string; count?: number; actor?: string;
   warp?: { scene?: string; map?: string }; event?: string; cutscene?: string; go?: string; talk?: string }
 export interface Key { t: number; eye: V3; look: V3; fov: number; roll?: number; cut?: boolean }
-export interface Cutscene { id: string; name: string; scene: string; length: number; keys: Key[]; cues: Step[]; noBars?: boolean; noSkip?: boolean }
+export interface Cutscene { id: string; name: string; scene: string; length: number; keys: Key[]; cues: Step[]; noBars?: boolean; noSkip?: boolean; from?: { at: V3; yaw: number } }
 interface On { kind: string; object?: string; objects?: string[]; actor?: string; count?: number; flag?: string; item?: string; song?: string; range?: number; prompt?: string; delay?: number }
 interface If { kind: string; flag?: string; item?: string; value?: number; age?: string; from?: number; to?: number; not?: boolean }
 export interface StoryEvent { id: string; name: string; scene?: string; on: On; if?: If[]; repeat: string; free?: boolean; do: Step[] }
@@ -340,10 +340,25 @@ export function viewAt(keys: readonly Key[], t: number): { eye: V3; look: V3; fo
 }
 
 let showing: { id: string; t: number } | null = null, stopped = false;
+/** A cutscene that plays wherever Link stands, turned from where its points have him to where he is. */
+function around(c: Cutscene): Cutscene {
+  const p = player.state()?.position, yaw = player.actor()?.rotation?.yaw;
+  if (!c.from || !p) return c;
+  const f = c.from, by = (yaw ?? f.yaw) - f.yaw, a = by * D, to = (q: V3): V3 => { const x = q[0] - f.at[0], z = q[2] - f.at[2]; return [p.x + x * Math.cos(a) + z * Math.sin(a), p.y + q[1] - f.at[1], p.z - x * Math.sin(a) + z * Math.cos(a)]; };
+  return { ...c, keys: c.keys.map((k) => ({ ...k, eye: to(k.eye), look: to(k.look) })), cues: c.cues.map((s) => ({ ...s, ...(s.at ? { at: to(s.at) } : {}), ...(s.face !== undefined ? { face: wrap(s.face + by) } : {}) })) };
+}
+/** Plays one of the project's cutscenes by its id; `soon` is told a moment before its end, or as it is skipped. */
+export async function film(id: string, soon?: () => void): Promise<void> {
+  const c = cutscenes.find((x) => x.id === id);
+  if (!c) { log.warn(`studio: no cutscene ${id} in this build`); return; }
+  stopped = false;
+  await play(c, 0, soon);
+}
 /** Plays a cutscene to its end. */
-export async function play(c: Cutscene, from = 0): Promise<void> {
+export async function play(c0: Cutscene, from = 0, soon?: () => void): Promise<void> {
+  const c = around(c0);
   const where = scenesOf.find((s) => s.id === c.scene);
-  if (where && game.state().map !== where.map) { const why = await host!.take({ scene: c.scene }); if (why) { log.warn(`studio: ${c.name}: ${why}`); return; } }
+  if (!c.from && where && game.state().map !== where.map) { const why = await host!.take({ scene: c.scene }); if (why) { log.warn(`studio: ${c.name}: ${why}`); return; } }
   log.info(`studio: the cutscene ${c.name} starts`);
   let view: CameraOverride | null = null, hud: Handle | null = null, skip: ReturnType<typeof game.skipPrompt> | null = null, skipped = false;
   let t = from, next = 0, held = 0, open = 0;
@@ -366,6 +381,7 @@ export async function play(c: Cutscene, from = 0): Promise<void> {
       if (skipped || stopped) return true;
       if (!held) t += dt;
       me.t = t;
+      if (soon && t >= c.length - 0.65) { soon(); soon = undefined; }
       while (next < c.cues.length && (c.cues[next]!.t ?? 0) <= t && !held) cue(c.cues[next++]!, false);
       const k = view && viewAt(c.keys, Math.min(t, c.length));
       if (k) {
@@ -378,6 +394,7 @@ export async function play(c: Cutscene, from = 0): Promise<void> {
       return t >= c.length && !held;
     });
     if (skipped) {
+      soon?.();
       // (what stays after it is done all the same: who stands where, what is gone, what is remembered)
       log.info(`studio: ${c.name} was skipped`);
       skipping = true;

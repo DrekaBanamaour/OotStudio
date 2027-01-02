@@ -38,6 +38,26 @@ type talk struct {
 	Event string `json:"event"`
 	Label string `json:"label"`
 	Text  string `json:"text"`
+	Yes   string `json:"yes,omitempty"` // a question: its two answers
+	No    string `json:"no,omitempty"`
+}
+
+var marked = regexp.MustCompile(`\{(?:red|gold):([^{}]*)\}`)
+
+// says is the event that shows a text in the game's own window, made once; with yes and no it is a question. {red:word} is
+// in the colour the game gives the words that matter.
+func (c *compiler) says(text, yes, no string) (string, error) {
+	n := "Dm_SY_StudioTalk_" + short([]byte(c.p.ID), []byte(text+yes+no))[:10]
+	if c.known["talk "+n] {
+		return n, nil
+	}
+	c.known["talk "+n] = true
+	t := strings.NewReplacer("{", "{{", "}", "}}", "\x01", "{color:highlight}", "\x02", "{/color}").Replace(marked.ReplaceAllString(text, "\x01$1\x02"))
+	c.talks = append(c.talks, talk{n, "T" + n[len(n)-10:], t, yes, no})
+	if err := c.row("EventSetting", map[string]any{"op": "add", "key": n, "from": goEvent, "set": map[string]any{"/FlowchartFileName": "Work/Event/EventFlow/" + n + ".evfc"}}); err != nil {
+		return n, err
+	}
+	return n, c.row("GameAnalyzedEventInfo", map[string]any{"op": "add", "key": n, "from": goEvent})
 }
 
 type rtStep struct {
@@ -46,7 +66,13 @@ type rtStep struct {
 	Talk string `json:"talk,omitempty"` // the event that says a text in the game's own window
 }
 
+type rtFrom struct {
+	At  core.Vec3 `json:"at"`
+	Yaw float64   `json:"yaw"`
+}
+
 type rtCutscene struct {
+	From *rtFrom `json:"from,omitempty"` // it plays wherever Link stands: where its points have him stand
 	*core.Cutscene
 	Cues []rtStep `json:"cues"`
 }
@@ -150,21 +176,13 @@ func (c *compiler) story(p *core.Project, on map[string]*core.Scene) *rtStory {
 					c.problem("error", "", "%s, step %d: the sound %s is gone from the project", whose, i+1, x.File)
 				}
 			case x.Kind == "text" && x.Box == "game":
-				n := "Dm_SY_StudioTalk_" + short([]byte(c.p.ID), []byte(x.Text))[:10]
-				if !c.known["talk "+n] {
-					c.known["talk "+n] = true
-					t := x.Text
-					if x.Speaker != "" {
-						t = x.Speaker + ": " + t
-					}
-					c.talks = append(c.talks, talk{n, "T" + n[len(n)-10:], strings.NewReplacer("{", "{{", "}", "}}").Replace(t)})
-					err := c.row("EventSetting", map[string]any{"op": "add", "key": n, "from": goEvent, "set": map[string]any{"/FlowchartFileName": "Work/Event/EventFlow/" + n + ".evfc"}})
-					if err == nil {
-						err = c.row("GameAnalyzedEventInfo", map[string]any{"op": "add", "key": n, "from": goEvent})
-					}
-					if err != nil {
-						c.problem("error", "", "%s, step %d: %v", whose, i+1, err)
-					}
+				t := x.Text
+				if x.Speaker != "" {
+					t = x.Speaker + ": " + t
+				}
+				n, err := c.says(t, "", "")
+				if err != nil {
+					c.problem("error", "", "%s, step %d: %v", whose, i+1, err)
 				}
 				s.Talk = n
 			}
@@ -181,7 +199,12 @@ func (c *compiler) story(p *core.Project, on map[string]*core.Scene) *rtStory {
 		if len(x.Keys) == 0 {
 			c.problem("warning", "", "%s has no camera key: it is seen from the game's own camera", whose)
 		}
-		out.Cutscenes = append(out.Cutscenes, rtCutscene{x, steps(whose, x.Scene, x.Cues)})
+		var from *rtFrom
+		if x.Around {
+			s := on[x.Scene].Spawn
+			from = &rtFrom{s.Position, s.Yaw}
+		}
+		out.Cutscenes = append(out.Cutscenes, rtCutscene{from, x, steps(whose, x.Scene, x.Cues)})
 	}
 	for _, e := range p.Events {
 		if e.Off {

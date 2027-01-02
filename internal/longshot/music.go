@@ -4,7 +4,9 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"ootstudio/internal/core"
 )
@@ -19,13 +21,14 @@ const (
 )
 
 type areaMusic struct {
-	Map     string  `json:"map"`
-	Out     string  `json:"out"`
-	Loop    string  `json:"loop,omitempty"`
-	At      float64 `json:"at,omitempty"`
-	Volume  float64 `json:"volume"`
-	Fade    float64 `json:"fade"`
-	Morning string  `json:"morning,omitempty"`
+	Map     string     `json:"map"`
+	Out     string     `json:"out"`
+	Loop    string     `json:"loop,omitempty"`
+	At      float64    `json:"at,omitempty"`
+	Volume  float64    `json:"volume"`
+	Fade    float64    `json:"fade"`
+	Morning string     `json:"morning,omitempty"`
+	Cuts    *musicCuts `json:"cuts,omitempty"`
 }
 
 func (c *compiler) areaMusic(s *core.Scene) {
@@ -53,6 +56,22 @@ func (c *compiler) areaMusic(s *core.Scene) {
 	a := areaMusic{Map: s.Map, Out: t.Made.Out, Loop: t.Made.Loop, At: t.Made.At, Volume: m.Volume, Fade: m.Fade}
 	if a.Fade == 0 {
 		a.Fade = 1.5
+	}
+	if len(c.p.Songs) > 0 && t.Made.At == 0 && t.Made.Length > 1 { // (it rests while Link plays the ocarina, and goes on from there)
+		end := t.Made.Length
+		if t.LoopB > 0 {
+			end = t.LoopB
+		}
+		if b, err := os.ReadFile(filepath.Join(c.dir, "files", filepath.FromSlash(t.Made.Out))); err == nil {
+			if l, at, err := cutMusic(b, end); err != nil {
+				c.problem("warning", s.ID, "%s: its music begins anew after the ocarina: %v", s.Name, err)
+			} else {
+				a.Cuts = &musicCuts{Name: strings.TrimSuffix(t.Made.Out, ".ogg") + "-from-", At: at, Start: t.LoopA, End: end}
+				for i, x := range l {
+					c.files[fmt.Sprintf("%s%d.ogg", a.Cuts.Name, i)] = x
+				}
+			}
+		}
 	}
 	if m.Morning {
 		switch {

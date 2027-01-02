@@ -23,6 +23,8 @@ type Cutscene struct {
 	Cues   []*Step  `json:"cues"`
 	NoBars bool     `json:"noBars,omitempty"` // the whole picture, without black bars
 	NoSkip bool     `json:"noSkip,omitempty"`
+	// it plays wherever Link stands: its points are as if he stood at its scene's spawn, and are turned to where he is
+	Around bool `json:"around,omitempty"`
 }
 
 // CamKey is where the camera is at a time.
@@ -404,6 +406,7 @@ type cutsceneIn struct {
 	Keys      *[]CamKey `json:"keys" doc:"The camera's way, all of it. It glides through the keys; cut: true jumps to one."`
 	Cues      *[]*Step  `json:"cues" doc:"What happens meanwhile, all of it, each at t seconds: text, title, fade, shake, sound, link, actor, spawn, vanish, appear, flag. A text with for 0 holds the cutscene until A is pressed."`
 	Bars      *bool     `json:"bars" doc:"Black bars above and below; on when left out."`
+	Around    *bool     `json:"around" doc:"It plays wherever Link stands, in any area: give its points as if he stood at the scene's spawn, facing as the spawn faces; the game turns them to where he is. For what a song sets off."`
 	Skippable *bool     `json:"skippable" doc:"The player may skip it; on when left out."`
 }
 
@@ -425,6 +428,9 @@ func (in *cutsceneIn) apply(t *Tx, x *Cutscene) error {
 	}
 	if in.Bars != nil {
 		x.NoBars = !*in.Bars
+	}
+	if in.Around != nil {
+		x.Around = *in.Around
 	}
 	if in.Skippable != nil {
 		x.NoSkip = !*in.Skippable
@@ -496,6 +502,11 @@ func usedBy(p *Project, what string, id string) string {
 	for _, c := range p.Cutscenes {
 		if steps(c.Cues) || what == "scene" && c.Scene == id {
 			return "the cutscene " + c.Name
+		}
+	}
+	for _, s := range p.Songs {
+		if what == "cutscene" && s.Effect.Cutscene == id {
+			return "the song " + s.Name
 		}
 	}
 	return ""

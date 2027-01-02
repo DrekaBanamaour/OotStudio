@@ -8,7 +8,7 @@ interface Place { id: string; map: string; age: "child" | "adult"; layer: "dynam
   position: [number, number, number]; rotation: [number, number, number]; scale?: [number, number, number];
   params?: { [key: string]: never }; createRange?: number; bakeable?: boolean }
 interface Solids { id: string; from: string; mesh?: { file: string; shape: string }; remove?: string[]; components: { [ref: string]: { [path: string]: never } } }
-interface Data { props: Prop[]; solids?: Solids[]; places: Place[]; aliases?: { from: string; to: string }[]; talks?: { event: string; label: string; text: string }[]; music?: { replace: string; file: string } | null; items?: Gear[]; notes?: { file: string; label: string; text: string }[] }
+interface Data { props: Prop[]; solids?: Solids[]; places: Place[]; aliases?: { from: string; to: string }[]; talks?: { event: string; label: string; text: string; yes?: string; no?: string }[]; music?: { replace: string; file: string } | null; items?: Gear[]; notes?: { file: string; label: string; text: string }[] }
 interface Gear { model?: { id: string }; item?: { id: string }; change?: { actor: string }; also?: string[]; texts?: [string, string][] }
 
 const data = JSON.parse(files.textSync("data/content.json")) as Data;
@@ -44,10 +44,20 @@ if (data.music) content.sound(data.music);
 for (const n of data.notes ?? []) content.text(n);
 // (texts in the game's own window: each an event made of one of the game's, that says it)
 if (data.talks?.length) {
-  const file = content.messages({ file: "EventFlowMsg/Talks.msbt", labels: Object.fromEntries(data.talks.map((t) => [t.label, t.text])) }).replace(/\.msbt$/, "");
-  for (const t of data.talks) content.patch({ target: `Event/EventFlow/${t.event}.bfevfl.zs`, from: "Event/EventFlow/Dm_SY_BancChangeGo.bfevfl.zs", description: "OOT Studio: a text in the game's own window", flow: [
-    { op: "action", id: "Say", actor: "SystemTextNPC", action: "EventTalk", params: { IsWaitEnd: true, EndDialogOption: 0, ASName: "", IsAnimeDriven: false, IsPlayASAllSlot: false, ChoiceDefaultNo: 0, ChoiceCancelNo: 0, IsNotBecomeSpeaker: false,
-      ChangeMstxtForActor: false, IsAnonymous: false, NotPlayLipSyncAnim: false, IsNotOpenIfSkipedMostRecent: false, ChoiceLabel1: 1, ChoiceLabel2: 2, ChoiceLabel3: 3, ChoiceLabel4: 4, ChoiceNumber: 0, IsOverrideStyle: true, IsCloseDialog: true,
-      MessageId: `${file}:${t.label}`, OverrideStyle: 3, MaintainPerformanceState: 0 } },
-    { op: "entry", id: "Begin", entry: "EntryPoint0", to: "Say" }] });
+  const asks = data.talks.filter((t) => t.yes), pick = new Map<string, number>(), labels: { [l: string]: string } = {};
+  // (a choice's words are the texts labelled by its numbers, in the same file)
+  for (const t of asks) for (const w of [t.yes!, t.no!]) if (!pick.has(w)) { const n = pick.size + 1; pick.set(w, n); labels[String(n).padStart(4, "0")] = w; }
+  for (const t of data.talks) labels[t.label] = t.text;
+  const file = content.messages({ file: "EventFlowMsg/Talks.msbt", labels }).replace(/\.msbt$/, "");
+  const yes = asks.length ? content.flag({ id: "SaidYes", kind: "bool" }) : "", no = asks.length ? content.flag({ id: "SaidNo", kind: "bool" }) : "";
+  for (const t of data.talks) {
+    const set = (id: string, flag: string) => ({ op: "action", id, actor: "GameDataActor", action: "EventTriggerSetGameDataBool", params: { Index: -1, GameDataName: flag, Value: true } });
+    const say = { op: "action", id: "Say", actor: "SystemTextNPC", action: "EventTalk", ...(t.yes ? { next: "Which" } : {}), params: { IsWaitEnd: true, EndDialogOption: t.yes ? 2 : 0, ASName: "", IsAnimeDriven: false, IsPlayASAllSlot: false, ChoiceDefaultNo: 0, ChoiceCancelNo: 0, IsNotBecomeSpeaker: false,
+      ChangeMstxtForActor: false, IsAnonymous: false, NotPlayLipSyncAnim: false, IsNotOpenIfSkipedMostRecent: false, ChoiceLabel1: t.yes ? pick.get(t.yes)! : 1, ChoiceLabel2: t.no ? pick.get(t.no)! : 2, ChoiceLabel3: 3, ChoiceLabel4: 4, ChoiceNumber: t.yes ? 2 : 0,
+      IsOverrideStyle: !t.yes, IsCloseDialog: true, MessageId: `${file}:${t.label}`, OverrideStyle: t.yes ? 0 : 3, MaintainPerformanceState: 0 } };
+    content.patch({ target: `Event/EventFlow/${t.event}.bfevfl.zs`, from: "Event/EventFlow/Dm_SY_BancChangeGo.bfevfl.zs", description: "OOT Studio: a text in the game's own window", flow: [
+      // (as the game asks whether to warp: the answer chosen sets one flag or the other)
+      ...(t.yes ? [set("Yes", yes), set("No", no), { op: "switch", id: "Which", actor: "GameSystemActor", query: "EventQueryTalkChoice2", params: {}, cases: ["Yes", "No"] }] : []),
+      say, { op: "entry", id: "Begin", entry: "EntryPoint0", to: "Say" }] } as Parameters<typeof content.patch>[0]);
+  }
 }

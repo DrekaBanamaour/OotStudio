@@ -27,7 +27,7 @@ import (
 const (
 	worldFile    = "Common."
 	worldPicture = "MapTexWorldAll_00"
-	worldOpen    = "MapTexWorldCloud_99"
+	worldClouds  = "MapTexWorldCloud_"
 	worldCastle  = "MapTexWorldGanonCastle_00"
 	worldLayout  = "PaMapWorld_00.buil"
 	worldAcross  = 7680 // the layout's own measure of the sheet
@@ -64,7 +64,7 @@ func (c *compiler) worldOf(p *core.Project, release bool) *world {
 // key tells this map's changes from another's.
 func (w *world) key(pic bool) []byte {
 	if pic {
-		return append([]byte("world3"), w.sum[:]...)
+		return append([]byte("world4"), w.sum[:]...)
 	}
 	return []byte("world2" + js(map[string]any{"panes": w.panes, "compass": w.compass}))
 }
@@ -89,11 +89,13 @@ func (w *world) picture(b []byte, ed []edit) ([]edit, error) {
 		if nm > n-2 || nm+2+uint64(le.Uint16(b[nm:])) > n {
 			return odd()
 		}
-		switch s := string(b[nm+2 : nm+2+uint64(le.Uint16(b[nm:]))]); s {
-		case worldPicture:
-		case worldOpen: // (the mask of what is always shown, white: read as all white, nothing of the map is under cloud)
-			out = append(out, edit{int(t + 0x58), []byte{1, 1, 1, 1}})
+		s := string(b[nm+2 : nm+2+uint64(le.Uint16(b[nm:]))])
+		if strings.HasPrefix(s, worldClouds) { // (white is paper laid over the map, a place's until Link has been there: read as black, nothing is hidden)
+			out = append(out, edit{int(t + 0x58), []byte{0, 0, 0, 1}})
 			continue
+		}
+		switch s {
+		case worldPicture:
 		case worldCastle: // (Ganon's castle, laid over Hyrule's: read as clear)
 			out = append(out, edit{int(t + 0x58), []byte{1, 1, 1, 0}})
 			continue
@@ -131,7 +133,7 @@ func (w *world) picture(b []byte, ed []edit) ([]edit, error) {
 			}
 		}
 	}
-	if len(out) < 3 {
+	if len(out) < 20 {
 		return odd()
 	}
 	sortEdits(out)

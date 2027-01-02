@@ -78,13 +78,14 @@ export default () => { game.after(0.5, () => { glow("#ff4d00"); log.info("lights
 		if x.name == "time in days" {
 			p.Days.Minutes, p.Days.Home = 18, sc[0].ID
 			p.Quiet = []string{"SunSong"}
+			p.Cutscenes = []*core.Cutscene{{ID: "film", Name: "Film", Scene: sc[0].ID, Length: 3, Around: true, Keys: []core.CamKey{{T: 0, Eye: core.Vec3{0, 202, 4}, Look: core.Vec3{0, 201, 0}, Fov: 50}, {T: 3, Eye: core.Vec3{0, 203, 9}, Look: core.Vec3{0, 201, 0}, Fov: 50}}, Cues: []*core.Step{{T: 1, Kind: "title", Text: "Time", For: 1}}}}
 			p.Songs = []*core.Song{{ID: "back", Name: "Back", Notes: []string{"a", "up", "a"}, Effect: core.SongEffect{Kind: "time", Time: "back", Text: "Words."}}}
 			p.Scripts = []*core.Script{{ID: "turns", Name: "Turns", Enabled: true, Source: `import game from "longshot/game";
 import log from "longshot/log";
 import { turn, pace } from "../days.ts";
 export default () => { game.after(1, async () => {
   log.info("pace " + pace()); log.info("slow: " + await turn("slow")); log.info("pace " + pace());
-  log.info("fast: " + await turn("fast")); log.info("back: " + await turn("back"));
+  log.info("fast: " + await turn("fast")); log.info("back: " + await turn("back", "film"));
 }); };
 `}}
 		}
@@ -142,17 +143,29 @@ export default { "time": { fake: true, timeout: 30000, run: async (game, assert)
   game.setHeld("Item_Melody_SunSong", 1);
   game.enterMap(map, { age: "child", timeOfDay: 9 }).setPlayer({ life: 12, maxLife: 12, position: { x: 0, y: 200, z: 0 } });
   const l = () => game.logs.map((x) => x.text).join("|") + game.faults.map((f) => f.message).join("|");
-  await game.frames(200);
-  assert.match(l(), /pace 18.*slow: time passes at half.*pace 36/, l());
-  game.input.setPad({ buttons: { b: true } }); await game.frames(8); game.input.setPad({ buttons: { b: false } }); await game.frames(150);
-  assert.match(l(), /fast: the player let it be/, l());
-  game.input.setPad({ buttons: { a: true } }); await game.frames(8); game.input.setPad({ buttons: { a: false } }); await game.frames(150);
+  const tap = async (k: "a" | "b" | "dpadRight") => { game.input.setPad({ buttons: { [k]: true } }); await game.frames(8); game.input.setPad({ buttons: { [k]: false } }); await game.frames(30); };
+  // (the game's own window: the event is asked for, and its flow sets the flag of the answer)
+  for (const f of ["SaidYes", "SaidNo"]) game.setFlag(FLAG + f, 0, { kind: "bool" });
+  const window = async (flag?: string) => {
+    assert.match(game.events.map((e) => e.name).join(), /^Dm_SY_StudioTalk_/, l()); game.playEvents(true); await game.frames(30);
+    if (flag) { game.setFlag(FLAG + flag, 1, { kind: "bool" }); } await game.frames(120);
+  };
+  await game.frames(300); await window("SaidYes"); await window();
+  assert.match(l(), /pace 18.*the player says yes.*slow: time passes at half.*pace 36/, l());
+  await tap("dpadRight"); await tap("a"); await game.frames(120);
+  assert.equal(game.events.map((e) => e.name).join(), "OotStudio_Time_11", l());
+  game.playEvents(true); game.setState({ timeOfDay: 11 }); await game.frames(400);
+  assert.match(l(), /fast: it is 11:00 of day 1/, l());
+  await window("SaidYes");
+  assert.match(l(), /the cutscene Film starts/, l());
+  await game.frames(400);
+  assert.match(l(), /the cutscene Film ends/, l());
   assert.equal(game.events.map((e) => e.name).join(), "OotStudio_Time_Back", l());
-  game.playEvents(true); game.setState({ timeOfDay: 6 }); await game.frames(600);
+  game.playEvents(true); game.setState({ timeOfDay: 6 }); await game.frames(900);
   assert.match(l(), /back: it is 6:00 of day 1/, l());
   assert.equal(game.faults.length, 0, l());
 } } } satisfies Tests;
-const MAP = ` + js(sc[0].Map) + `;
+const FLAG = "M2c33dbd8.", MAP = ` + js(sc[0].Map) + `;
 `)
 		}
 		if x.name == "days" {
@@ -172,7 +185,7 @@ export default { "days": { fake: true, timeout: 30000, run: async (game, assert)
   assert.ok(/hangs over/.test(l()), "nothing hangs: " + l());
   assert.ok(!/studio: (the clock|the page|the day)/.test(l()), l());
 } } } satisfies Tests;
-const MAP = ` + js(sc[0].Map) + `;
+const FLAG = "M2c33dbd8.", MAP = ` + js(sc[0].Map) + `;
 `)
 		}
 		if x.name == "items" {

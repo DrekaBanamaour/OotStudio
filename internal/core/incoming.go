@@ -211,6 +211,8 @@ func (s *Studio) TakeIncoming(by string) (out []any) {
 	l, _ := filepath.Glob(filepath.Join(d, "*.zip"))
 	// (in a folder of its own, what a studio before 1.7 would read with parts left out: those look only at the above)
 	m, _ := filepath.Glob(filepath.Join(d, "1.7", "*.zip"))
+	n, _ := filepath.Glob(filepath.Join(d, "1.8", "*.zip"))
+	m = append(m, n...)
 	l = append(l, m...)
 	sort.Strings(l)
 	for _, f := range l {

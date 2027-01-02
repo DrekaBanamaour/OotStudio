@@ -28,6 +28,8 @@ type SongEffect struct {
 	Text  string `json:"text,omitempty"`  // shown when it is played
 	Plain bool   `json:"plain,omitempty"` // no particles around Link
 	Time  string `json:"time,omitempty"`  // of TimeTurns
+	// a cutscene of the project's, played once the player has said yes to a song of time and before time turns
+	Cutscene string `json:"cutscene,omitempty"`
 }
 
 // TimeTurns are what a song of time can do with the three days: begin them again, let them pass more slowly until it is
@@ -59,12 +61,13 @@ type songIn struct {
 	Color  *string   `json:"color" doc:"#rrggbb, its notes' colour in menus."`
 	Scenes *[]string `json:"scenes" doc:"Ids of scenes it works in; an empty list: everywhere."`
 	Effect *struct {
-		Kind  string `json:"kind" req:"1" enum:"none,warp,heal,event,time" doc:"time: turns the three days (days_set), by time; warp: takes Link to a scene or a map; heal: fills his hearts; event: starts one of the game's events; none: it is only recognized."`
-		Warp  *Warp  `json:"warp"`
-		Event string `json:"event" doc:"The game's name of the event."`
-		Time  string `json:"time" enum:"back,slow,fast" doc:"back: to the first dawn, and to the scene days_set names as home; slow: a day takes twice as long until it is played again; fast: on to an hour the player picks."`
-		Text  string `json:"text" doc:"Words shown when it is played."`
-		Plain bool   `json:"plain" doc:"No particles: else lights in the song's colour rise around Link as it is played."`
+		Kind     string `json:"kind" req:"1" enum:"none,warp,heal,event,time" doc:"time: turns the three days (days_set), by time; warp: takes Link to a scene or a map; heal: fills his hearts; event: starts one of the game's events; none: it is only recognized."`
+		Warp     *Warp  `json:"warp"`
+		Event    string `json:"event" doc:"The game's name of the event."`
+		Time     string `json:"time" enum:"back,slow,fast" doc:"back: to the first dawn, and to the scene days_set names as home; slow: a day takes twice as long until it is played again; fast: on to an hour the player picks."`
+		Text     string `json:"text" doc:"Said in a speech bubble once it is played. {red:word} is in red, {gold:word} in gold."`
+		Cutscene string `json:"cutscene" doc:"time: a cutscene of the project's, by id, that plays after the player says yes and before time turns. One with around: true plays wherever Link stands."`
+		Plain    bool   `json:"plain" doc:"No particles: else lights in the song's colour rise around Link as it is played."`
 	} `json:"effect"`
 }
 
@@ -132,6 +135,9 @@ func (in *songIn) apply(t *Tx, s *Song) error {
 				return Errf("bad_argument", "the project counts no days").WithHint("days_set first")
 			}
 			x.Time = e.Time
+			if x.Cutscene = e.Cutscene; x.Cutscene != "" && t.P.Cutscene(x.Cutscene) == nil {
+				return Errf("not_found", "no cutscene %s", x.Cutscene)
+			}
 		case "event":
 			if !eventRe.MatchString(e.Event) {
 				return Errf("bad_argument", "an event's name is 1 to 79 letters, digits and _")
