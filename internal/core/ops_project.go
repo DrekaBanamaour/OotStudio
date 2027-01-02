@@ -46,7 +46,7 @@ Every change is saved at once and can be undone (undo). Deleting much asks for c
 func init() {
 	op("studio_status", read, "The studio's state: the open project and scene, whether the engine was found and works, whether a playtest runs, what this engine and game can do, and a short guide to working here. Call it first.", func(_ context.Context, c *Call, _ none) (any, error) {
 		m := map[string]any{"engine": c.S.Engine.Status(), "capabilities": c.S.Engine.Capabilities(), "guide": Guide,
-			"projects": c.S.Projects(), "editorWindows": c.S.Clients(), "jobs": c.S.Jobs.List()}
+			"projects": c.S.Projects(), "editorWindows": c.S.Clients(), "jobs": c.S.Jobs.List(), "rev": c.S.Rev(), "files": c.S.Stamp()}
 		if p, sc, dir, err := c.S.Copy(); err == nil {
 			ids := []string{}
 			for _, s := range sc {

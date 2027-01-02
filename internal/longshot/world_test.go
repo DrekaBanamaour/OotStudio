@@ -48,10 +48,39 @@ func TestWorldMap(t *testing.T) {
 	for _, e := range ed {
 		n += len(e.to)
 	}
-	le := binary.LittleEndian
-	want := le.AppendUint32(le.AppendUint32(nil, 0), math.Float32bits(1400))
-	if n < 300 || n > 20000 || !bytes.Contains(b, want) {
+	if n < 300 || n > 20000 {
 		t.Errorf("%d changes of %d bytes", len(ed), n)
+	}
+	// of each pane only its scale, its place and its size may differ: the game stops at anything else out of order
+	le, same := binary.LittleEndian, 0
+	for from := range len(a) - 0x1400 {
+		if from%4 != 0 || string(a[from:from+4]) != "BFFH" || le.Uint64(a[from+0x118:]) != 0x608 || le.Uint64(a[from+0x320:]) != 0xbf8 {
+			continue
+		}
+		for k := 0; ; k++ {
+			p := le.Uint64(a[from+0x608+8*k:])
+			if p < 0xbf8 || p > 1<<20 || from+int(p)+64 > len(a) {
+				break
+			}
+			name, _, _ := bytes.Cut(a[from+int(p):from+int(p)+64], []byte{0})
+			at := func(b []byte, i int) float64 {
+				return float64(math.Float32frombits(le.Uint32(b[from+0xbf8+0x44*k+4*i:])))
+			}
+			for i := range 17 {
+				if ok := i == 4 || i == 5 || i == 7 || i == 8 || i == 11 || i == 12; !ok && !bytes.Equal(a[from+0xbf8+0x44*k+4*i:][:4], b[from+0xbf8+0x44*k+4*i:][:4]) {
+					t.Fatalf("%s: number %d of a pane is changed", name, i)
+				}
+			}
+			if string(name) == "Pa_Desert_00" {
+				if at(a, 7) != -2772 || at(a, 8) != 702 || at(b, 7) != 0 || at(b, 8) != 1400 || at(b, 4) != 1 {
+					t.Errorf("the desert's name went from %v %v to %v %v", at(a, 7), at(a, 8), at(b, 7), at(b, 8))
+				}
+				same++
+			}
+		}
+	}
+	if same == 0 {
+		t.Error("no layout looked at")
 	}
 	a, _ = os.ReadFile(pic[0])
 	ed, err := w.picture(a, pictureEdits(a, &core.UILook{Menus: "#4b1d80", Maps: "#4b1d80"}))

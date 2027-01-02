@@ -60,6 +60,11 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.6.1
+
+- The game no longer stops at the title screen in a project with its own map of the world.
+- The viewport keeps up: every few seconds it is held against the project, and files changed from outside (models, pictures, terrain) are read again. **Refresh** (F5) does it at once.
+
 ## New in 1.6.0
 
 - **The three days, redrawn.** The clock, the cards at dawn, the page of masks and the Bombers' Notebook have drawn, thorned frames in the place of plain boxes, and are written in the game's own title face. The project can bring pictures of numerals for them (`days_set numerals`).

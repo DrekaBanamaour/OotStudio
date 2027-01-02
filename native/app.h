@@ -57,7 +57,7 @@ extern std::atomic<int> loads;                                                  
 // ---- what is open ----
 struct App {
   J st = J::object(), engine = J::object(), caps = J::object(), projects = J::array(), previews = J::object(), play = J::object();
-  int rev = 0; vector<string> sel; string tab = "assets", space = "scene", version;
+  int rev = 0, held = 0; vector<string> sel; string tab = "assets", space = "scene", version;
   J problems = J::array(), report; map<string, J> jobs;
   struct Said { string at, by, text; bool ok, change; double t; }; vector<Said> said;
   bool online = true;
@@ -128,7 +128,7 @@ void draw(ImVec2 size); // the picture and everything done on it
 bool wants();           // something moves or came in: another picture
 V3 middle(); V3 dropAt(ImVec2 screen); void frame(const vector<string>& keys); void frameScene(); void frameGround(const string& id);
 const J* placement(const string& id); J placementNow(const J& p); const J& mapData(); bool mapReady();
-void previewsCame(); void reread(); void select(); bool flying(); void shot(Shot s); void eye(V3& e, V3& look); void setEye(V3 e, V3 look, float fov, float roll);
+void previewsCame(); void reread(); void forget(); void select(); bool flying(); void shot(Shot s); void eye(V3& e, V3& look); void setEye(V3 e, V3 look, float fov, float roll);
 struct Brush { string id, tool; float radius = 8, strength = .1f, hardness = .2f, height = 0, step = 2; int layer = 0; bool click = false, on = false; }; void setBrush(Brush b); void setLine(vector<V3> p); extern function<void(Brush, J points, float target)> stroked; extern function<void(V3)> placed;
 struct Who { string id; optional<V3> position; optional<float> yaw; optional<bool> visible; }; struct Moment { bool view = false; V3 eye, look; float fov = 60, roll = 0, shake = 0; vector<Who> who; optional<V3> link; optional<float> linkYaw; };
 void pretend(const Moment* m); void way(vector<V3> line, vector<pair<V3, V3>> keys, vector<bool> cut); void film(int w, int h, vector<uint8_t>& rgba); void strokeDone(const string& id);
@@ -144,7 +144,7 @@ void tabMap(); void tabSongs(); void tabScripts(); void tabInventory(); void tab
 void tickMusic(); void tickTitle(); void tickCine(double dt); void cineOverlay(ImVec2 at, ImVec2 size); void leaveCine(); void stopMusic(); void dropped(const string& path, ImVec2 at);
 
 // ---- the main menu ----
-extern bool menuOn; void drawMenu(ImVec2 V); void openMenu(); void looksDialog(); void saveThumb(); void menuStart(); void menuTick(); void updateDialog(); extern J upd; // (upd: what is known of a newer version)
+extern bool menuOn; void drawMenu(ImVec2 V); void openMenu(); void looksDialog(); void saveThumb(); void menuStart(); void renew(); void menuTick(); void updateDialog(); extern J upd; // (upd: what is known of a newer version)
 
 // ---- sound ----
 namespace snd {

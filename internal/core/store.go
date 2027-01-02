@@ -3,6 +3,8 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"sort"
@@ -458,6 +460,23 @@ func (s *Studio) Full() any {
 
 // Rev counts the project's changes: a window whose own count differs is out of date.
 func (s *Studio) Rev() int { s.mu.Lock(); defer s.mu.Unlock(); return int(s.rev) }
+
+// Stamp changes when a file the viewport draws from does: one can be put in its place from outside the studio.
+func (s *Studio) Stamp() string {
+	dir, h := s.Dir(), fnv.New64a()
+	if dir == "" {
+		return ""
+	}
+	for _, d := range []string{"meshes", "textures", "terrain", "files/media"} {
+		l, _ := os.ReadDir(filepath.Join(dir, filepath.FromSlash(d)))
+		for _, e := range l {
+			if i, err := e.Info(); err == nil && !e.IsDir() && !strings.HasSuffix(e.Name(), ".tmp") {
+				fmt.Fprintf(h, "%s/%s %d %d\n", d, e.Name(), i.Size(), i.ModTime().UnixNano())
+			}
+		}
+	}
+	return fmt.Sprintf("%s %016x", filepath.Base(dir), h.Sum64())
+}
 
 // Dir is the open project's folder.
 func (s *Studio) Dir() string { s.mu.Lock(); defer s.mu.Unlock(); return s.dir }

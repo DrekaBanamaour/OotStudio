@@ -64,7 +64,7 @@ func (w *world) key(pic bool) []byte {
 	if pic {
 		return append([]byte("world1"), w.sum[:]...)
 	}
-	return []byte("world1" + js(map[string]any{"panes": w.panes, "compass": w.compass}))
+	return []byte("world2" + js(map[string]any{"panes": w.panes, "compass": w.compass}))
 }
 
 // picture is the change of the game's pictures: the map's pixels, with the other changes before or after them.
@@ -178,7 +178,7 @@ func (w *world) places(b []byte) error {
 		if s, _, _ := bytes.Cut(b[nm:min(nm+80, len(b))], []byte{0}); string(s) != worldLayout {
 			continue
 		}
-		// the panes: their names by pointers, and for each 17 numbers, of which 4 and 5 are its scale, 8 and 9 where it
+		// the panes: their names by pointers, and for each 17 numbers, of which 4 and 5 are its scale, 7 and 8 where it
 		// is, 11 and 12 its size
 		d := b[from:to]
 		n := uint64(len(d))
@@ -199,7 +199,7 @@ func (w *world) places(b []byte) error {
 			}
 			name, r := string(s), d[rp+stride*k:]
 			set := func(at int, v float64) { le.PutUint32(r[4*at:], math.Float32bits(float32(v))) }
-			put := func(p [2]float64) { set(8, (p[0]-.5)*worldAcross); set(9, (.5-p[1])*worldDown) }
+			put := func(p [2]float64) { set(7, (p[0]-.5)*worldAcross); set(8, (.5-p[1])*worldDown) }
 			have[name] = true
 			switch {
 			case strings.HasPrefix(name, "Pa_"):

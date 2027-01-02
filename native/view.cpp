@@ -266,6 +266,13 @@ J placementNow(const J& p) { const J& ov = app.scene() ? dict(*app.scene(), "ove
 void setSky(uint32_t c) { air = c; light(); } void setHour(double h) { if (h != hour) { hour = h; light(); } }
 void previewsCame() { for (auto& o : objs) if (o.second->kind == 'n') o.second->filled = false; rebatch = dirty = true; }
 void reread() { vector<string> gone; for (auto& t : texs) if (t.second->bad || t.first.rfind("painted:", 0) == 0 || (t.first.rfind("/tex/", 0) == 0 && t.second->w <= 64)) { t.second->asked = false; t.second->bad = false; string u = t.first; gone.push_back(u); } for (auto& u : gone) tex(u); for (auto* O : order) if (O->ground) { O->ground->key.clear(); O->ground->set(O->o["terrain"]); } dirty = true; }
+/** The project's own files are read anew: they may have been changed from outside. What is still on its way stays. */
+void forget() {
+  for (auto& o : objs) { o.second->filled = false; o.second->bits.clear(); o.second->wait.clear(); }
+  for (auto i = models.begin(); i != models.end();) { const string& u = i->first; if (i->second->came && u.rfind("/project/meshes/", 0) == 0) { for (auto& p : i->second->parts) { glDeleteBuffers(1, &p->vbo); glDeleteBuffers(1, &p->ebo); glDeleteVertexArrays(1, &p->vao); } i = models.erase(i); } else ++i; }
+  vector<string> again; for (auto& t : texs) if ((t.first.rfind("/project/", 0) == 0 || t.first.rfind("painted:", 0) == 0) && t.second->asked && (t.second->w || t.second->bad)) { t.second->asked = t.second->bad = false; again.push_back(t.first); } for (auto& u : again) tex(u);
+  for (auto* O : order) if (O->ground) { O->ground->key.clear(); O->ground->set(O->o["terrain"]); } rehost = rebatch = dirty = true;
+}
 void select() { rebatch = dirty = true; }
 void setBrush(Brush b) { brush = b; dirty = true; } void setLine(vector<V3> p) { line = p; dirty = true; }
 void way(vector<V3> l, vector<pair<V3, V3>> k, vector<bool> c) { if (l.empty() && wayLine.empty()) return; wayLine = l; wayKeys = k; wayCut = c; dirty = true; }
