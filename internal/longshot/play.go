@@ -28,6 +28,7 @@ type playState struct {
 	stop     context.CancelFunc
 	br       *bridge
 	addr     string
+	frozen   bool // (the scene Link is in, or was last, stops time)
 	modID    string
 	phase    string
 	detail   string
@@ -196,7 +197,11 @@ func (a *Adapter) build(ctx context.Context, p *core.Project, scenes []*core.Sce
 			return f, nil
 		}
 		return "", fmt.Errorf("the game's texture %s could not be read", n)
-	}, surface: func(n string) (phive.Surface, error) { return a.surface(ctx, n) }, way: a.groundWay(), table: a.table, flags: a.flagList, visits: func() (int, error) { return a.visits(ctx) }, like: func(m string) (map[string]any, error) { return a.like(ctx, m) },
+	}, surface: func(n string) (phive.Surface, error) { return a.surface(ctx, n) }, way: a.groundWay(), table: a.table, flags: a.flagList, visits: func() (int, error) { return a.visits(ctx) }, like: func(m string) (map[string]any, error) { return a.like(ctx, m) }, wmOf: func(f string) (map[string]any, error) {
+		v, err := a.DataRead(ctx, f)
+		m, _ := v.(map[string]any)
+		return m, err
+	},
 		worn: func(n string) (*wornLook, error) { return a.wornLook(ctx, n) },
 		slots: func() (map[string]string, error) {
 			t, err := a.DataRead(ctx, pouchTable)
@@ -617,8 +622,16 @@ func (a *Adapter) applyEnv(ctx context.Context, br *bridge, e core.Environment) 
 	if e.Hour != nil {
 		set("clock_hour", float64(*e.Hour))
 	}
+	// (time stood still in the scene before: it goes on in this one)
+	p := &a.play
+	p.mu.Lock()
+	was := p.frozen
+	p.frozen = e.FreezeTime
+	p.mu.Unlock()
 	if e.FreezeTime {
 		set("freeze_day_passage", 1)
+	} else if was {
+		set("freeze_day_passage", 0)
 	}
 	for k, v := range e.Settings {
 		set(k, v)

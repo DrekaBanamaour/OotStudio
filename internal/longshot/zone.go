@@ -461,6 +461,9 @@ func (c *compiler) zone(s *core.Scene, spawn core.Vec3) error {
 			param["TerrainSceneCategoryForBake"] = uint32(v)
 		}
 	}
+	if n, ok := like["WorldMgrName"].(string); ok && slices.ContainsFunc(s.Objects, func(o *core.Object) bool { return o.Terrain != nil && o.Terrain.Far() }) {
+		c.hills[n] = true
+	}
 	param["BaseLocation"] = locationFile(locationOf(s.Map))
 	if t, ok := like["WorldMapLocationType"].(float64); ok { // (where on the world map: where the map it is like is)
 		param["WorldMapLocationType"] = uint32(t)
@@ -593,6 +596,7 @@ func (c *compiler) goTo(m, start string) (string, error) {
 
 // finishZones writes the patches of the game's lists the zones and their ways need.
 func (c *compiler) finishZones() {
+	defer c.sunOverHills()
 	put := func(name, target, kind string, ops []string) {
 		c.files["patches/"+name+".json"] = []byte("{\"description\": \"OOT Studio: the project's own areas\",\n \"target\": " + js(target) + ",\n " + js(kind) + ": [\n  " + strings.Join(ops, ",\n  ") + "\n ]}\n")
 		c.rep.Patches++
@@ -634,6 +638,42 @@ func (c *compiler) finishZones() {
 			put("map-menu", mapMenu, "ops", c.menuOps)
 			put("map-capture", mapCapture, "ops", c.captureOps)
 		}
+	}
+}
+
+// sunOverHills keeps the sun on the land of zones with hills all round them: the game's fields are open to the horizon, and
+// its sun goes as low as 20 degrees, behind such hills; then whole stretches of the land lie in their shadow, grey and flat. So it
+// stays higher, and the shadows of the clouds, which do the same wherever they pass, are left out.
+func (c *compiler) sunOverHills() {
+	names := []string{}
+	for n := range c.hills {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		f := strings.TrimPrefix(strings.TrimSuffix(n, ".gyml")+".bgyml", "Work/")
+		if c.look.wmOf == nil {
+			return
+		}
+		has, err := c.look.wmOf(f)
+		if err != nil {
+			c.problem("warning", "", "the sun over the hills: %v", err)
+			continue
+		}
+		ops := []any{}
+		for _, x := range []struct {
+			key string
+			v   any
+			t   string
+		}{{"MainLightMinElevation", 34.0, "float"}, {"CloudShadowOnOff", false, "bool"}} {
+			op := "add" // (what it has from its parent is not in the file)
+			if _, ok := has[x.key]; ok {
+				op = "set"
+			}
+			ops = append(ops, map[string]any{"op": op, "path": x.key, "value": x.v, "type": x.t})
+		}
+		c.files["patches/sun-"+strings.SplitN(path.Base(f), ".", 2)[0]+".json"] = []byte(js(map[string]any{"description": "OOT Studio: the sun stays over the hills round the project's own areas", "target": f, "ops": ops}) + "\n")
+		c.rep.Patches++
 	}
 }
 

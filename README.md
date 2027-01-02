@@ -60,6 +60,13 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.6.2
+
+- The project's interface colours and its map of the world are in the game again: the game's loader had refused the file that carries both. The whole map is shown, with nothing of Hyrule's under it.
+- Time passes in a project that begins in an area of its own. (The game's story holds the clock at 6:00 until Link first comes to Hyrule Field.)
+- No more grey, flat stretches of land: in areas with hills all round them the sun stays above the hills, and clouds cast no shadow over them.
+- Time stopped in one scene goes on in the next.
+
 ## New in 1.6.1
 
 - The game no longer stops at the title screen in a project with its own map of the world.

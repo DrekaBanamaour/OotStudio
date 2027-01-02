@@ -27,6 +27,8 @@ import (
 const (
 	worldFile    = "Common."
 	worldPicture = "MapTexWorldAll_00"
+	worldOpen    = "MapTexWorldCloud_99"
+	worldCastle  = "MapTexWorldGanonCastle_00"
 	worldLayout  = "PaMapWorld_00.buil"
 	worldAcross  = 7680 // the layout's own measure of the sheet
 	worldDown    = 5600
@@ -62,7 +64,7 @@ func (c *compiler) worldOf(p *core.Project, release bool) *world {
 // key tells this map's changes from another's.
 func (w *world) key(pic bool) []byte {
 	if pic {
-		return append([]byte("world1"), w.sum[:]...)
+		return append([]byte("world3"), w.sum[:]...)
 	}
 	return []byte("world2" + js(map[string]any{"panes": w.panes, "compass": w.compass}))
 }
@@ -77,6 +79,7 @@ func (w *world) picture(b []byte, ed []edit) ([]edit, error) {
 		return odd()
 	}
 	tab := le.Uint64(b[0x28:])
+	var out []edit
 	for i := uint64(0); i < uint64(le.Uint32(b[0x24:])) && tab+8*i+8 <= n; i++ {
 		t := le.Uint64(b[tab+8*i:])
 		if n < 0xA0 || t > n-0xA0 {
@@ -86,7 +89,15 @@ func (w *world) picture(b []byte, ed []edit) ([]edit, error) {
 		if nm > n-2 || nm+2+uint64(le.Uint16(b[nm:])) > n {
 			return odd()
 		}
-		if string(b[nm+2:nm+2+uint64(le.Uint16(b[nm:]))]) != worldPicture {
+		switch s := string(b[nm+2 : nm+2+uint64(le.Uint16(b[nm:]))]); s {
+		case worldPicture:
+		case worldOpen: // (the mask of what is always shown, white: read as all white, nothing of the map is under cloud)
+			out = append(out, edit{int(t + 0x58), []byte{1, 1, 1, 1}})
+			continue
+		case worldCastle: // (Ganon's castle, laid over Hyrule's: read as clear)
+			out = append(out, edit{int(t + 0x58), []byte{1, 1, 1, 0}})
+			continue
+		default:
 			continue
 		}
 		at := le.Uint64(b[t+0x70:])
@@ -113,16 +124,18 @@ func (w *world) picture(b []byte, ed []edit) ([]edit, error) {
 		if size := uint64(le.Uint32(b[t+0x50:])); uint64(len(px)) > size || at > n-size || size > n {
 			return odd()
 		}
-		out := []edit{{int(at), px}}
+		out = append(out, edit{int(at), px})
 		for _, e := range ed {
 			if e.at != int(t+0x58) { // (it has its own colours: they are not turned)
 				out = append(out, e)
 			}
 		}
-		sortEdits(out)
-		return out, nil
 	}
-	return odd()
+	if len(out) < 3 {
+		return odd()
+	}
+	sortEdits(out)
+	return out, nil
 }
 
 // fit is a picture's pixels at a size, each the mean of what it covers.

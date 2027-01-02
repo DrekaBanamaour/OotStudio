@@ -55,7 +55,7 @@ async function ready(seconds: number): Promise<boolean> {
   return false;
 }
 
-/** Marks the places the game wants visited before it shows a minimap anywhere; the save keeps them. */
+/** Marks the places the game wants visited before it shows a minimap anywhere, and before its clock leaves 6:00; the save keeps them. */
 let marked = "";
 function mark(): void {
   const map = game.state().map ?? "";
@@ -63,7 +63,7 @@ function mark(): void {
   marked = map;
   for (const f of studio.data.seen ?? []) try {
     if (game.flags.get(f)) continue;
-    if (game.flags.set(f, 1)) log.info(`studio: ${f} is set: without it the game shows no minimap`); else marked = "";
+    if (game.flags.set(f, 1)) log.info(`studio: ${f} is set: without it the game shows no minimap, or holds its clock`); else marked = "";
   } catch (e) { log.warn(`studio: ${f}: ${e}`); }
 }
 

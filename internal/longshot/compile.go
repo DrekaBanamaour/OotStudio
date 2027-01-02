@@ -150,14 +150,15 @@ const propRange = 400
 
 // look is what a compile asks of the player's game.
 type look struct {
-	slow    bool                                     // leave the packing of pictures to Longshot
-	raw     func(name string) ([]byte, error)        // one of the game's files as it is, unpacked
-	texture func(name string) (string, error)        // a file of one of the game's textures
-	surface func(name string) (phive.Surface, error) // what a physics material is in a collision file
-	way     Way                                      // how a terrain's mesh is made solid
-	table   func(name string) (string, error)        // the file of one of the game's lists
-	flags   func() (string, error)                   // the file of its flags
-	like    func(m string) (map[string]any, error)   // the settings of one of the game's maps
+	slow    bool                                      // leave the packing of pictures to Longshot
+	raw     func(name string) ([]byte, error)         // one of the game's files as it is, unpacked
+	texture func(name string) (string, error)         // a file of one of the game's textures
+	surface func(name string) (phive.Surface, error)  // what a physics material is in a collision file
+	way     Way                                       // how a terrain's mesh is made solid
+	table   func(name string) (string, error)         // the file of one of the game's lists
+	flags   func() (string, error)                    // the file of its flags
+	wmOf    func(file string) (map[string]any, error) // the light settings in a file of the game's
+	like    func(m string) (map[string]any, error)    // the settings of one of the game's maps
 
 	worn     func(actor string) (*wornLook, error) // the parts of a thing's model
 	slots    func() (map[string]string, error)     // the pause menu's lists, by what is in them
@@ -193,6 +194,7 @@ type compiler struct {
 	notes               []note   // texts in the game's message files
 	menuOps, captureOps []string // the zones' places on the map screen
 	pageOps, flagOps    []string
+	hills               map[string]bool    // the light settings of the zones with far hills
 	visits              []string           // the zones' maps, for the game's list of places visited
 	used                map[string]bool    // the places the project's scenes are in, by their maps' name without the age
 	dressed             map[string]dressed // the materials made already
@@ -739,7 +741,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		used[base] = true
 	}
 	c := &compiler{p: p, used: used, dir: projectDir, look: ask, release: release, files: map[string][]byte{}, known: map[string]bool{}, told: map[string]bool{}, patches: map[string][]string{}, maps: maps,
-		grounds: map[string]*ground{}, parts: map[string][]rtPart{}, rows: map[string][]string{},
+		grounds: map[string]*ground{}, parts: map[string][]rtPart{}, rows: map[string][]string{}, hills: map[string]bool{},
 		rep: &core.BuildReport{Problems: []core.Problem{}}}
 	c.world = c.worldOf(p, release)
 	began := time.Now()
@@ -980,10 +982,10 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 			c.files["src/user/"+x.ID+".ts"] = []byte(x.Source)
 		}
 	}
-	if c.seats > 0 {
-		rt.Seen = []string{firstPlace}
+	if len(c.visits) > 0 { // (it has areas of its own)
+		rt.Seen = []string{firstPlace, firstField}
 	}
-	run := warps || c.seats > 0 || len(rt.Songs) > 0 || len(rt.Gear) > 0 || rt.any() || rt.Title != nil || len(rt.Music) > 0 || len(rt.Sky) > 0 || rt.Days != nil || len(scripts) > 0 // (a mod to share needs a script only for these)
+	run := warps || len(rt.Seen) > 0 || len(rt.Songs) > 0 || len(rt.Gear) > 0 || rt.any() || rt.Title != nil || len(rt.Music) > 0 || len(rt.Sky) > 0 || rt.Days != nil || len(scripts) > 0 // (a mod to share needs a script only for these)
 	if run || !release {
 		// (what the scripts it ships ask for: TestPermissions holds the two together)
 		perms = append(perms, "state.read", "state.write", "actors.read", "actors.write")

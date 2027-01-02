@@ -16,7 +16,6 @@ import (
 
 	"ootstudio/internal/core"
 	"ootstudio/internal/geom"
-	"ootstudio/internal/phive"
 )
 
 // The game's menus and HUD in other colours. Each layout (.buil) keeps its colours in one list of four floats each; most
@@ -63,12 +62,31 @@ func assetPatch(orig []byte, ed []edit) []byte {
 	if pending > 0 {
 		ops = varint(varint(ops, uint64(pending)), 0)
 	}
-	frame, le := phive.Frame(append(append(varint(nil, uint64(len(ops))), ops...), added...)), binary.LittleEndian
+	frame, le := windowed(append(append(varint(nil, uint64(len(ops))), ops...), added...)), binary.LittleEndian
 	out := le.AppendUint32([]byte("LSPATCH\x00"), 1)
 	out = le.AppendUint64(le.AppendUint64(out, uint64(len(orig))), uint64(len(res)))
 	a, b := sha256.Sum256(orig), sha256.Sum256(res)
 	out = append(append(out, a[:]...), b[:]...)
 	return append(le.AppendUint64(out, uint64(len(frame))), frame...)
+}
+
+// windowed is a zstd frame of raw blocks that asks its reader to keep 8 MiB, the most Longshot's does for a patch: one of
+// a single segment (phive.Frame) asks for all it holds, and a patch with a large picture in it would be refused.
+func windowed(b []byte) []byte {
+	le := binary.LittleEndian
+	out := append(le.AppendUint32(nil, 0xFD2FB528), 0x80, 13<<3) // (its size in four bytes; a window of 2^(10+13))
+	out = le.AppendUint32(out, uint32(len(b)))
+	for {
+		n := min(len(b), 128<<10)
+		h := uint32(n) << 3
+		if n == len(b) {
+			h |= 1
+		}
+		out = append(append(out, byte(h), byte(h>>8), byte(h>>16)), b[:n]...)
+		if b = b[n:]; len(b) == 0 {
+			return out
+		}
+	}
 }
 
 // keeps are the layouts whose colours mean something: hearts, magic, air, the map's marks.
@@ -292,7 +310,7 @@ func (a *Adapter) uiFiles(ctx context.Context, u *core.UILook, noLogo bool, w *w
 			if model && !naviModels[n] || !model && !naviFiles[strings.TrimPrefix(n, "Effect/")] {
 				continue
 			}
-			key := sha256.Sum256([]byte("navi4 " + f.Name + " " + navi))
+			key := sha256.Sum256([]byte("navi5 " + f.Name + " " + navi))
 			p, err := a.patched(ctx, f.Name, key, func(b []byte) ([]edit, error) {
 				ed := []edit(nil)
 				if model {
@@ -324,7 +342,7 @@ func (a *Adapter) uiFiles(ctx context.Context, u *core.UILook, noLogo bool, w *w
 		if !strings.HasPrefix(rest, worldFile) {
 			own = nil
 		}
-		key := sha256.Sum256([]byte(fmt.Sprintf("5 %s %s %v", f.Name, js(u), title && noLogo)))
+		key := sha256.Sum256([]byte(fmt.Sprintf("6 %s %s %v", f.Name, js(u), title && noLogo)))
 		if pic { // (only the order of the colours matters)
 			l := []any{}
 			if u != nil {
@@ -333,7 +351,7 @@ func (a *Adapter) uiFiles(ctx context.Context, u *core.UILook, noLogo bool, w *w
 					l = append(l, c != "", order(h))
 				}
 			}
-			key = sha256.Sum256([]byte(fmt.Sprintf("4 %s %v", f.Name, l)))
+			key = sha256.Sum256([]byte(fmt.Sprintf("6 %s %v", f.Name, l)))
 		}
 		if own != nil {
 			key = sha256.Sum256(append(key[:], own.key(pic)...))

@@ -51,6 +51,10 @@ func locationFile(loc string) string {
 // anywhere. Someone who comes to an area of the project's without having been there (a playtest does) would have none.
 const firstPlace = "IsVisitLocation.KokiriForest"
 
+// firstField is the flag of Link's first coming to Hyrule Field: until it is set the game's story holds the clock at 6:00,
+// everywhere. In a project that begins in an area of its own he never comes there, and no time would pass.
+const firstField = "HyruleField_ArriveEntrance"
+
 // visited is the flag the game keeps for a place once Link has been there: until then its page of the map is "???". An
 // area's is set from the start: a flag of a mod's is not saved, and its map would be lost with each new game.
 func visited(m string) string { return "IsVisitLocation." + locationOf(m) }
