@@ -3,7 +3,7 @@ package longshot
 import (
 	"bytes"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -57,6 +57,9 @@ var skyTS []byte
 
 //go:embed runtime/days.ts
 var daysTS []byte
+
+//go:embed runtime/art/*.png
+var artFS embed.FS
 
 // rtSky is a thing in an area's sky, as the runtime hangs it.
 type rtSky struct {
@@ -159,12 +162,12 @@ type look struct {
 	worn     func(actor string) (*wornLook, error) // the parts of a thing's model
 	slots    func() (map[string]string, error)     // the pause menu's lists, by what is in them
 	zoneWay  ZoneWay
-	visits   func() (int, error)                                          // where the game's list of visited places is
-	chart    func(s *core.Scene) (*chart.Area, core.ChartView, error)     // a scene's map and what it shows
-	mapLists func() (menus, captures int, err error)                      // how many places the game's map screen has
-	scenery  func(actor string) (*scenery, error)                         // one of the game's models, for a zone to light and make solid
-	standIns func(m string) ([]alias, error)                              // what the game's maps lend a zone
-	ui       func(u *core.UILook, noLogo bool) (map[string][]byte, error) // the game's menus in other colours, and the title without its logo
+	visits   func() (int, error)                                                    // where the game's list of visited places is
+	chart    func(s *core.Scene) (*chart.Area, core.ChartView, error)               // a scene's map and what it shows
+	mapLists func() (menus, captures int, err error)                                // how many places the game's map screen has
+	scenery  func(actor string) (*scenery, error)                                   // one of the game's models, for a zone to light and make solid
+	standIns func(m string) ([]alias, error)                                        // what the game's maps lend a zone
+	ui       func(u *core.UILook, noLogo bool, w *world) (map[string][]byte, error) // the game's menus in other colours, and the title without its logo
 }
 
 type compiler struct {
@@ -198,6 +201,7 @@ type compiler struct {
 	seats               int                // how many of mapSeats are taken or passed over
 
 	noLogo bool                // the title screen without the game's logo
+	world  *world              // the project's map of the world
 	loose  map[string]bool     // the objects events take away or bring, by id: each solid by itself
 	parts  map[string][]rtPart // what each of them is made of in the map
 	music  map[string]any      // a sound in place of one of the game's
@@ -737,6 +741,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 	c := &compiler{p: p, used: used, dir: projectDir, look: ask, release: release, files: map[string][]byte{}, known: map[string]bool{}, told: map[string]bool{}, patches: map[string][]string{}, maps: maps,
 		grounds: map[string]*ground{}, parts: map[string][]rtPart{}, rows: map[string][]string{},
 		rep: &core.BuildReport{Problems: []core.Problem{}}}
+	c.world = c.worldOf(p, release)
 	began := time.Now()
 	lap := func(what string) {
 		log.Printf("build: %s in %.1f s", what, time.Since(began).Seconds())
@@ -847,7 +852,11 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 			}
 			if p.Days != nil {
 				if rt.Days == nil {
-					rt.Days = &rtDays{Days: p.Days}
+					d := *p.Days
+					if d.Numerals != nil && d.Numerals.OfGame && release { // (they are of the game's own: its title face has some too)
+						d.Numerals = nil
+					}
+					rt.Days = &rtDays{Days: &d}
 				}
 				rt.Days.Maps = append(rt.Days.Maps, s.Map)
 			}
@@ -889,10 +898,10 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 	rt.rtStory = c.story(p, on)
 	rt.Title = c.title(p.Title)
 	rt.Music = c.areas
-	if c.look.ui != nil && (c.noLogo || p.UI.Look()) {
-		l, err := c.look.ui(p.UI, c.noLogo)
+	if c.look.ui != nil && (c.noLogo || p.UI.Look() || c.world != nil) {
+		l, err := c.look.ui(p.UI, c.noLogo, c.world)
 		if err != nil {
-			c.problem("error", "", "the interface's colours: %v", err)
+			c.problem("error", "", "the interface: %v", err)
 		}
 		for n, b := range l {
 			c.files[n] = b
@@ -1014,6 +1023,13 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		}
 		if rt.Days != nil {
 			c.files["src/days.ts"] = daysTS
+			l, _ := artFS.ReadDir("runtime/art")
+			for _, e := range l {
+				c.files["art/"+e.Name()], _ = artFS.ReadFile("runtime/art/" + e.Name())
+			}
+			if len(rt.Days.Masks) > 0 { // (a mask is put on from its page)
+				asks("state.write")
+			}
 			asks("ui.hud")
 			if len(rt.Days.Masks)+len(rt.Days.People) > 0 {
 				asks("ui.pausemenu")

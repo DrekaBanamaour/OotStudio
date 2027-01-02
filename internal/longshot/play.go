@@ -214,7 +214,9 @@ func (a *Adapter) build(ctx context.Context, p *core.Project, scenes []*core.Sce
 		},
 		mapLists: func() (int, int, error) { return a.mapLists(ctx) },
 		zoneWay:  zw, scenery: scene, standIns: func(m string) ([]alias, error) { return a.standIns(zw, m) },
-		ui: func(u *core.UILook, noLogo bool) (map[string][]byte, error) { return a.uiFiles(ctx, u, noLogo) }})
+		ui: func(u *core.UILook, noLogo bool, w *world) (map[string][]byte, error) {
+			return a.uiFiles(ctx, u, noLogo, w)
+		}})
 	rep.Folder = dir
 	if !rep.OK {
 		return rep, nil

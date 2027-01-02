@@ -47,12 +47,13 @@ func init() {
 			return l, nil
 		})
 	})
-	op("days_set", 0, "A story of three days in the project's own areas: clock, the three-day dial at the foot of the picture; cards, a card at each dawn; masks and people, pages of the pause menu with a place for each mask and a row for each person. off takes it all away. The days go by with the game's own hour.", func(_ context.Context, c *Call, in struct {
-		Off    bool     `json:"off"`
-		Clock  *bool    `json:"clock"`
-		Cards  *bool    `json:"cards"`
-		Masks  []Mask   `json:"masks" doc:"name, and item: the game's item it is when it has one, such as Item_Mask_Bunny."`
-		People []Person `json:"people"`
+	op("days_set", 0, "A story of three days in the project's own areas: clock, the three-day dial at the foot of the picture; cards, a card at each dawn; masks and people, pages of the pause menu: a place for each mask, which is put on from there, and a row for each person with when they are to be met. off takes it all away. The days go by with the game's own hour.", func(_ context.Context, c *Call, in struct {
+		Off      bool      `json:"off"`
+		Clock    *bool     `json:"clock"`
+		Cards    *bool     `json:"cards"`
+		Masks    []Mask    `json:"masks" doc:"name; item, the game's item it is when it has one, such as Item_Mask_Bunny (it can be put on from the page); says, what it does; where, a hint until it is found."`
+		People   []Person  `json:"people" doc:"name, where, says; meets: when they are to be met, from and to in hours from the first dawn (0 to 72), and what."`
+		Numerals *Numerals `json:"numerals" doc:"Pictures of the numerals: dir media/num- for media/num-0.png to -9 and -c (the colon), wide: each one's width by its height."`
 	}) (any, error) {
 		return c.S.Edit(c.By, "Change the three days", func(t *Tx) (any, error) {
 			if in.Off {
@@ -74,6 +75,16 @@ func init() {
 			}
 			if in.People != nil {
 				d.People = in.People
+			}
+			if in.Numerals != nil {
+				d.Numerals = in.Numerals
+			}
+			for _, x := range d.People {
+				for _, m := range x.Meets {
+					if !(m.From >= 0 && m.To > m.From && m.To <= 72) {
+						return nil, Errf("bad_argument", "%s: a meeting is from and to in hours from the first dawn, 0 to 72", x.Name)
+					}
+				}
 			}
 			if len(d.Masks) > 24 || len(d.People) > 14 {
 				return nil, Errf("limit", "at most 24 masks and 14 people")

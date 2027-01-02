@@ -79,7 +79,10 @@ func (c *compiler) ownFiles() {
 		}
 	}
 	for _, n := range names {
-		if strings.HasPrefix(n, "media/title-") && !used[n] {
+		if strings.HasPrefix(n, "media/title-") && !used[n] || strings.HasPrefix(n, "media/world-") { // (the map goes into the game's own file)
+			continue
+		}
+		if d := c.p.Days; c.release && d != nil && d.Numerals != nil && d.Numerals.OfGame && strings.HasPrefix(n, d.Numerals.Dir) {
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join(c.dir, "files", filepath.FromSlash(n)))

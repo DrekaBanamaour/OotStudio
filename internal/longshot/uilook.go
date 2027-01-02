@@ -243,7 +243,7 @@ func differ(a, b []byte) (ed []edit) {
 // pictureEdits are the changes to a texture file's heads: how the pictures' colours are read.
 func pictureEdits(b []byte, u *core.UILook) (ed []edit) {
 	le, n := binary.LittleEndian, uint64(len(b))
-	if n < 0x48 || string(b[:4]) != "BNTX" {
+	if u == nil || n < 0x48 || string(b[:4]) != "BNTX" {
 		return nil
 	}
 	tab := le.Uint64(b[0x28:])
@@ -270,7 +270,7 @@ func pictureEdits(b []byte, u *core.UILook) (ed []edit) {
 }
 
 // uiFiles are the asset patches of the game's layouts, by their path in the mod.
-func (a *Adapter) uiFiles(ctx context.Context, u *core.UILook, noLogo bool) (map[string][]byte, error) {
+func (a *Adapter) uiFiles(ctx context.Context, u *core.UILook, noLogo bool, w *world) (map[string][]byte, error) {
 	navi := ""
 	if u != nil && !u.Off {
 		navi = u.Navi
@@ -317,21 +317,46 @@ func (a *Adapter) uiFiles(ctx context.Context, u *core.UILook, noLogo bool) (map
 		rest, ok := strings.CutPrefix(f.Name, "UI/Layout2Archive/")
 		lay, pic := strings.HasSuffix(rest, ".blarc.zs"), strings.HasSuffix(rest, ".bntx.zs")
 		title := strings.HasPrefix(rest, "Title.")
-		if !ok || !lay && !pic || u == nil && !(title && lay && noLogo) || pic && (u == nil || title) {
+		if !ok || !lay && !pic || u == nil && !(title && lay && noLogo) && !(w != nil && strings.HasPrefix(rest, worldFile)) || pic && title {
 			continue
+		}
+		own := w
+		if !strings.HasPrefix(rest, worldFile) {
+			own = nil
 		}
 		key := sha256.Sum256([]byte(fmt.Sprintf("5 %s %s %v", f.Name, js(u), title && noLogo)))
 		if pic { // (only the order of the colours matters)
 			l := []any{}
-			for _, c := range []string{u.Menus, u.Messages, u.Ocarina, u.Maps} {
-				h, _, _ := hsl(tone(c))
-				l = append(l, c != "", order(h))
+			if u != nil {
+				for _, c := range []string{u.Menus, u.Messages, u.Ocarina, u.Maps} {
+					h, _, _ := hsl(tone(c))
+					l = append(l, c != "", order(h))
+				}
 			}
 			key = sha256.Sum256([]byte(fmt.Sprintf("4 %s %v", f.Name, l)))
 		}
+		if own != nil {
+			key = sha256.Sum256(append(key[:], own.key(pic)...))
+		}
 		p, err := a.patched(ctx, f.Name, key, func(b []byte) ([]edit, error) {
 			if pic {
+				if own != nil {
+					return own.picture(b, pictureEdits(b, u))
+				}
 				return pictureEdits(b, u), nil
+			}
+			if own != nil {
+				nb := bytes.Clone(b)
+				if err := own.places(nb); err != nil {
+					return nil, err
+				}
+				if u != nil {
+					ed, _ := layoutEdits(nb, u, false)
+					for _, e := range ed {
+						copy(nb[e.at:], e.to)
+					}
+				}
+				return differ(b, nb), nil
 			}
 			ed, _ := layoutEdits(b, u, title && noLogo)
 			if title && noLogo && len(ed) == 0 {

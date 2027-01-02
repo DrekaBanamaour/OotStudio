@@ -1,6 +1,10 @@
 package bntx
 
-import "math"
+import (
+	"math"
+	"runtime"
+	"sync"
+)
 
 // ASTC in blocks of five by five pixels: what the game keeps its larger pictures in, a quarter of the size of plain
 // ones. One kind of block is written: a weight of four steps for each pixel between two colours with alpha (direct RGBA,
@@ -179,6 +183,125 @@ func astc(px *[25][4]float64, out []byte) {
 		put(127-2*k, 1, w&1)
 		put(126-2*k, 1, w>>1)
 	}
+}
+
+// ASTC4SRGB is the format's number: blocks of 4 by 4, sRGB. The game keeps its largest pictures in it.
+const ASTC4SRGB = 0x2D06
+
+// astc4 packs 16 pixels without alpha: eight steps for each pixel between two colours of 256 steps a part (direct RGB,
+// mode 8).
+func astc4(px *[16][3]float64, out []byte) {
+	var mean [3]float64
+	for _, p := range px {
+		for i := range mean {
+			mean[i] += p[i] / 16
+		}
+	}
+	var cov [3][3]float64
+	for _, p := range px {
+		for i := range mean {
+			for j := range mean {
+				cov[i][j] += (p[i] - mean[i]) * (p[j] - mean[j])
+			}
+		}
+	}
+	m := 0
+	for i := range cov {
+		if cov[i][i] > cov[m][m] {
+			m = i
+		}
+	}
+	axis := cov[m]
+	for range 6 {
+		var v [3]float64
+		l := 0.0
+		for i := range v {
+			for j := range v {
+				v[i] += cov[i][j] * axis[j]
+			}
+			l += v[i] * v[i]
+		}
+		if l = math.Sqrt(l); l < 1e-9 {
+			break
+		}
+		for i := range v {
+			axis[i] = v[i] / l
+		}
+	}
+	lo, hi := 0.0, 0.0
+	for _, p := range px {
+		d := 0.0
+		for i := range mean {
+			d += (p[i] - mean[i]) * axis[i]
+		}
+		lo, hi = min(lo, d), max(hi, d)
+	}
+	var q [2][3]int
+	for s, d := range [2]float64{lo, hi} {
+		for i := range mean {
+			q[s][i] = int(min(255, max(0, mean[i]+d*axis[i])) + .5)
+		}
+	}
+	if q[0][0]+q[0][1]+q[0][2] > q[1][0]+q[1][1]+q[1][2] { // (the brighter first says something else)
+		q[0], q[1] = q[1], q[0]
+	}
+	clear(out[:16])
+	put := func(at, bits int, v int) {
+		for i := 0; i < bits; i++ {
+			out[(at+i)>>3] |= byte(v>>i&1) << ((at + i) & 7)
+		}
+	}
+	put(0, 11, 0x53) // (weights four by four, three bits each)
+	put(13, 4, 8)
+	for i := 0; i < 6; i++ {
+		put(17+8*i, 8, q[i&1][i>>1])
+	}
+	for k, p := range px {
+		best, w := math.Inf(1), 0
+		for s, f := range [8]float64{0, 9. / 64, 18. / 64, 27. / 64, 37. / 64, 46. / 64, 55. / 64, 1} {
+			d := 0.0
+			for i := range p {
+				x := float64(q[0][i]) + float64(q[1][i]-q[0][i])*f - p[i]
+				d += x * x
+			}
+			if d < best {
+				best, w = d, s
+			}
+		}
+		for b := range 3 {
+			put(127-3*k-b, 1, w>>b&1)
+		}
+	}
+}
+
+// ASTC4 is a picture's blocks of 4 by 4 pixels as the game's file has them in place: one level, without alpha.
+func ASTC4(w, h, bh int, rgba []byte) ([]byte, error) {
+	if w < 1 || h < 1 || w > 8192 || h > 8192 || len(rgba) != w*h*4 {
+		return nil, errSize(w, h, len(rgba))
+	}
+	lay, total := layout(ASTC4SRGB, w, h, 1, bh)
+	data := make([]byte, total)
+	cols, rows := up(w, 4), up(h, 4)
+	pitch := up(cols*16, 64)
+	var wg sync.WaitGroup
+	for n := range runtime.NumCPU() {
+		wg.Go(func() {
+			for r := n; r < rows; r += runtime.NumCPU() {
+				for c := 0; c < cols; c++ {
+					var px [16][3]float64
+					for k := range px {
+						x, y := min(c*4+k%4, w-1), min(r*4+k/4, h-1)
+						for i := range px[k] {
+							px[k][i] = float64(rgba[4*(y*w+x)+i])
+						}
+					}
+					astc4(&px, data[place(c*16, r, 1<<lay[0].bh, pitch):][:16])
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return data, nil
 }
 
 // WriteASTC makes a file of a picture as the game keeps its own: one level, in blocks.

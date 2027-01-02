@@ -40,6 +40,16 @@ type Project struct {
 	Events      []*Happening `json:"events,omitempty"`
 	Imports     []*Import    `json:"imports,omitempty"`
 	Days        *Days        `json:"days,omitempty"`
+	World       *WorldMap    `json:"world,omitempty"`
+}
+
+// WorldMap is the project's own picture in the place of the game's map of the world. Places are where the names of the
+// project's areas stand on it, by their scene, as parts of its width and height from the top left.
+type WorldMap struct {
+	Picture string                `json:"picture"` // media/...
+	OfGame  bool                  `json:"ofGame,omitempty"`
+	Places  map[string][2]float64 `json:"places,omitempty"`
+	Compass *[2]float64           `json:"compass,omitempty"` // the compass's middle; none: where the game has it
 }
 
 // Days is a story of three days: what on the screen tells of them in the project's own areas.
@@ -48,18 +58,38 @@ type Days struct {
 	Cards  bool     `json:"cards"` // a card at each dawn
 	Masks  []Mask   `json:"masks,omitempty"`
 	People []Person `json:"people,omitempty"`
+	// pictures of the numerals the clock and the cards are written in; none: the game's title face has them
+	Numerals *Numerals `json:"numerals,omitempty"`
+}
+
+// Numerals are pictures of 0 to 9 and the colon (c), white on clear, in the project's files.
+type Numerals struct {
+	Dir    string             `json:"dir"`  // media/<name>-, before the numeral
+	Wide   map[string]float64 `json:"wide"` // how many times as wide as it is high each is
+	OfGame bool               `json:"ofGame,omitempty"`
 }
 
 // Mask is a place in the pause menu's page of masks.
 type Mask struct {
-	Name string `json:"name"`
-	Item string `json:"item,omitempty"` // the game's item it is, when it has it
+	Name  string `json:"name"`
+	Item  string `json:"item,omitempty"`  // the game's item it is, when it has it
+	Says  string `json:"says,omitempty"`  // what it does
+	Where string `json:"where,omitempty"` // a hint, until it is found
 }
 
 // Person is a row of the notebook.
 type Person struct {
-	Name  string `json:"name"`
-	Where string `json:"where"`
+	Name  string    `json:"name"`
+	Where string    `json:"where"`
+	Says  string    `json:"says,omitempty"`
+	Meets []Meeting `json:"meets,omitempty"`
+}
+
+// Meeting is when someone is to be met, in hours from the first dawn (6 in the morning), up to 72.
+type Meeting struct {
+	From float64 `json:"from"`
+	To   float64 `json:"to"`
+	What string  `json:"what"`
 }
 
 // SkyThing is a model that hangs in an area's sky, drawn by itself over the world: the sun does not light it and it

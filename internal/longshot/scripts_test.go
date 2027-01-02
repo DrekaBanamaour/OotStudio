@@ -61,7 +61,7 @@ export default () => { game.after(0.5, () => { glow("#ff4d00"); log.info("lights
 		}
 		pdir := t.TempDir()
 		if strings.Contains(x.name, "days") {
-			p.Days = &core.Days{Clock: true, Cards: true, Masks: []core.Mask{{Name: "Bunny Hood", Item: "Item_Mask_Bunny"}, {Name: "Stone Mask"}}, People: []core.Person{{Name: "Anju", Where: "Inn"}}}
+			p.Days = &core.Days{Clock: true, Cards: true, Masks: []core.Mask{{Name: "Bunny Hood", Item: "Item_Mask_Bunny"}, {Name: "Stone Mask"}}, People: []core.Person{{Name: "Anju", Where: "Inn", Meets: []core.Meeting{{From: 3, To: 9, What: "She is in."}}}}}
 			sc[0].Zone = &core.Zone{Like: "HyruleField_Child", Reach: 100}
 			sc[0].Objects = append(sc[0].Objects, &core.Object{ID: "out", Name: "Out", Kind: "warp", Size: core.Vec3{6, 6, 2}, Scale: core.Vec3{1, 1, 1}, Position: core.Vec3{0, 199, -60}, Warp: &core.Warp{Map: "Field_Child"}})
 			sc[0].Sky = []*core.SkyThing{{Name: "Moon", File: "media/moon.glb", Ring: "media/moon.glb", At: core.Vec3{0, 900, 0}, Scale: 7, Nears: .1, Shake: .5}}

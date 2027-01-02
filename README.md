@@ -60,6 +60,12 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.6.0
+
+- **The three days, redrawn.** The clock, the cards at dawn, the page of masks and the Bombers' Notebook have drawn, thorned frames in the place of plain boxes, and are written in the game's own title face. The project can bring pictures of numerals for them (`days_set numerals`).
+- **The pages answer.** A mask you have is put on or taken off from its page (A or X; it goes on as the menu closes). Masks say what they do or where to look; the notebook has each person's hours over the three days, and what is next.
+- **A map of the world of the project's own** (`world_map_set`): a picture in the place of the game's map, with the names of the project's areas where you put them. The game's places, its moving flags and water and its clouds are taken off it. Your game's files are not touched: the mod carries the change.
+
 ## New in 1.5.0
 - **Link walks through an exit.** He goes on the way he was going while the picture darkens, the map changes behind the dark, and he walks in on the other side. (The game's own exits walk him to a marker of theirs; an area of the project's has none, and he turned back for one.)
 - **Changes can wait for the studio.** What Claude changes in a project while the studio is open, or too old for it, waits in the project's folder (incoming/) and is taken in as the project opens: one change, which can be undone, and what you changed meanwhile stays.

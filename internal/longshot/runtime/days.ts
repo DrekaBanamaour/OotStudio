@@ -1,18 +1,23 @@
 // Made by OOT Studio: three days, and what tells of them: the clock at the foot of the picture, the card at each dawn, and
-// two pages of the pause menu, the masks and the notebook.
+// two pages of the pause menu, the masks and the notebook. Its pictures (art/) are the studio's own.
 import { has } from "longshot";
 import game from "longshot/game";
 import items from "longshot/items";
 import log from "longshot/log";
-import { Box, Canvas, Icon, Text, createCanvas, h, mount, type Draw, type Mounted, type UiNode } from "longshot/ui";
+import { Box, Canvas, Icon, Image, PauseMenu, Pressable, Text, createCanvas, createPausePage, h, mount, useState, type Draw, type Mounted, type UiNode } from "longshot/ui";
 
-export interface Mask { name: string; item?: string; says?: string }
-export interface Person { name: string; where: string }
+export interface Mask { name: string; item?: string; says?: string; where?: string }
+/** `from` and `to`: hours from the first dawn. */
+export interface Meeting { from: number; to: number; what: string }
+export interface Person { name: string; where: string; says?: string; meets?: Meeting[] }
+/** Pictures of the numerals, `dir` and the numeral (c for the colon), each `wide` times as wide as it is high. */
+export interface Numerals { dir: string; wide: { [c: string]: number } }
 /** `maps`: where the days go by. */
-export interface Days { maps: string[]; clock?: boolean; cards?: boolean; masks?: Mask[]; people?: Person[] }
+export interface Days { maps: string[]; numerals?: Numerals; clock?: boolean; cards?: boolean; masks?: Mask[]; people?: Person[] }
 
 const DAWN = 6, NAMES = ["First", "Second", "Final"], SHORT = ["1st", "2nd", "Final"];
-const INK = "#1b120a", GOLD = "#e7c877", PALE = "#f6ead0", DIM = "#a8946c", RED = "#e2553a", BLUE = "#8fb4e8";
+const PALE = "#f6efff", LINE = "#d6c3f5", DIM = "#a48fc9", FAINT = "#7d68a3", GOLD = "#ffd27a", ROSE = "#ff97a2", DEEP = "#150b24";
+const art = (n: string): string => `art/${n}.png`;
 let today = 0, last: number | null = null;
 /** Which of the three days it is, from 0. */
 export const day = (): number => today;
@@ -20,111 +25,169 @@ export const day = (): number => today;
 const since = (hour: number): number => (hour - DAWN + 24) % 24; // (hours from that day's dawn)
 const left = (hour: number): number => (3 - today) * 24 - since(hour);
 
+// ---- letters: the game's own, its title face for what stands out (the one of its menu fonts whose weight is 500)
+const TITLE = { font: "game", fontWeight: 500 } as const, BODY = { font: "game", fontWeight: 400 } as const;
+let numerals: Numerals | null = null;
+/** Words with the game's ornate numerals in them, where the project has those. */
+function Say(p: { text: string; size: number; color: string; drop?: boolean }): UiNode {
+  const style = { ...TITLE, fontSize: p.size, lineHeight: 1, color: p.color, textWrapMode: "noWrap" } as const, n = numerals;
+  if (!n) return h(Text, { style }, p.text);
+  const tall = p.size * .80;
+  return h(Box, { style: { display: "flex", flexDirection: "row", alignItems: "center" } }, (p.text.match(/[0-9:]+|[^0-9:]+/g) ?? []).map((w, i) => /[0-9:]/.test(w)
+    ? [...w].map((c, k) => h(Image, { key: `${i}-${k}`, src: `${n.dir}${c === ":" ? "c" : c}.png`, fit: "fill", tint: p.color as `#${string}`, style: { size: { width: (n.wide[c] ?? .5) * tall, height: tall } } }))
+    : h(Text, { key: i, style: { ...style, margin: { left: /^ /.test(w) ? p.size * .24 : 0, right: / $/.test(w) ? p.size * .24 : 0 } } }, w.trim())));
+}
+
+// ---- the clock: the sun goes over the dial by day, the moon by night; the day is on the crest before it
 const canvas = createCanvas();
-const W = 620, H = 150, CX = W / 2, CY = 128, R = 104;
-type P = [number, number];
-const arc = (r: number, a: number, b: number, n = 40): P[] => Array.from({ length: n + 1 }, (_, i) => { const t = a + (b - a) * i / n; return [CX + Math.cos(t) * r, CY - Math.sin(t) * r] as P; });
-function sun(d: Draw, x: number, y: number, r: number): void {
-  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + .2, c = Math.cos(a), s = Math.sin(a), w = .26; d.path({ points: [[x + c * r * 1.62, y + s * r * 1.62], [x + Math.cos(a + w) * r * 1.08, y + Math.sin(a + w) * r * 1.08], [x + Math.cos(a - w) * r * 1.08, y + Math.sin(a - w) * r * 1.08]], closed: true, fill: "#f0a93a" }); }
-  d.circle({ x, y, r, fill: "#ffd766", stroke: "#8a4e12", lineWidth: 1.5 });
-}
-function crescent(d: Draw, x: number, y: number, r: number): void {
-  const p: P[] = [];
-  for (let i = 0; i <= 20; i++) { const a = -1.15 + 2.3 * i / 20 + Math.PI; p.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); }
-  for (let i = 20; i >= 0; i--) { const a = -1.15 + 2.3 * i / 20 + Math.PI; p.push([x + r * .52 + Math.cos(a) * r * .92, y + Math.sin(a) * r * .84]); }
-  d.path({ points: p, closed: true, fill: "#dfe9ff", stroke: "#33415f", lineWidth: 1.5 });
-}
+const W = 620, K = W / 1400, H = Math.round(440 * K), CX = 700 * K, CY = 342 * K, R = 222 * K;
 function face(d: Draw, hour: number): void {
-  const t = since(hour), night = t >= 12, rest = left(hour), late = rest <= 6, mark = late ? RED : night ? BLUE : GOLD;
-  // (the plate: dark under a thin gold line, as the remake's own panels are)
-  const plate = [...arc(R + 16, Math.PI, 0)] as P[];
-  d.path({ points: [[CX - R - 74, CY + 14], [CX - R - 54, CY - 22], [CX - R - 18, CY - 22], ...plate.filter((p) => p[1] < CY - 22), [CX + R + 18, CY - 22], [CX + R + 54, CY - 22], [CX + R + 74, CY + 14]], closed: true, fill: "#0d0a07c4", stroke: "#b8924ccc", lineWidth: 2 });
-  // (the hours gone of this half of the day)
-  d.path({ points: arc(R, Math.PI, 0), stroke: "#4a3a22", lineWidth: 7 });
-  const part = (t % 12) / 12, at = Math.PI * (1 - part);
-  if (part > .004) d.path({ points: arc(R, Math.PI, at, Math.max(2, Math.round(40 * part))), stroke: mark, lineWidth: 7 });
-  for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12, big = i % 3 === 0, c = Math.cos(a), s = Math.sin(a); d.line({ x1: CX + c * (R - (big ? 15 : 10)), y1: CY - s * (R - (big ? 15 : 10)), x2: CX + c * (R - 5), y2: CY - s * (R - 5), color: big ? GOLD : "#8d7344", lineWidth: big ? 2.5 : 1.5 }); }
-  const x = CX + Math.cos(at) * R, y = CY - Math.sin(at) * R;
-  d.circle({ x, y, r: 19, fill: night ? "#1c2540" : "#5b2f0c", stroke: mark, lineWidth: 2 });
-  if (night) crescent(d, x + 2, y, 11); else sun(d, x, y, 8.5);
-  // (the day)
-  d.path({ points: [[CX - 62, CY - 24], [CX - 46, CY - 62], [CX + 46, CY - 62], [CX + 62, CY - 24], [CX + 46, CY + 10], [CX - 46, CY + 10]], closed: true, fill: late ? "#4a130bf0" : night ? "#141c33f0" : "#2a1c0cf0", stroke: mark, lineWidth: 2.5 });
-  d.text(SHORT[today] ?? "", { x: CX, y: CY - 56, size: 34, align: "center", font: "game", color: PALE, dropShadow: { color: "#000000c0", y: 2 } });
-  d.text("DAY", { x: CX, y: CY - 20, size: 19, align: "center", font: "game", color: mark });
-  const m = Math.floor(hour * 60 + .001) % 1440, hh = Math.floor(m / 60), two = (v: number): string => String(v).padStart(2, "0");
-  d.text(`${hh % 12 === 0 ? 12 : hh % 12}:${two(m % 60)}`, { x: CX - R - 36, y: CY - 14, size: 21, align: "center", font: "game", color: PALE, tabular: true });
-  d.text(hh < 12 ? "AM" : "PM", { x: CX + R + 36, y: CY - 14, size: 21, align: "center", font: "game", color: PALE });
-  // (the last hours are counted)
-  for (let i = 0; i < 3; i++) d.circle({ x: CX - 16 + 16 * i, y: CY + 3, r: 3.4, fill: i <= today ? mark : "#3a2e1c", stroke: INK, lineWidth: 1 });
+  const t = since(hour), night = t >= 12, late = left(hour) <= 12, part = (t % 12) / 12, at = Math.PI * (1 - part);
+  d.image(art(late ? "clock-late" : "clock"), { x: 0, y: 0, w: W, h: 440 * K });
+  // (the hours of this half that are gone: a thread of light the sun draws after it, thin where it began)
+  const r = R - 24 * K, col = late ? "#ff5d73" : night ? "#a9bcff" : "#ffcb6b";
+  for (let i = 0; i < 24; i++) { const a = Math.PI - (Math.PI - at) * i / 24, b = Math.PI - (Math.PI - at) * (i + 1.1) / 24; d.line({ x1: CX + Math.cos(a) * r, y1: CY - Math.sin(a) * r, x2: CX + Math.cos(b) * r, y2: CY - Math.sin(b) * r, color: `${col}${Math.round(40 + 200 * (i + 1) / 24).toString(16).padStart(2, "0")}` as `#${string}`, lineWidth: 1 + 3.2 * (i + 1) / 24 }); }
+  d.image(art(night ? "moon" : "sun"), { x: CX + Math.cos(at) * r - 23, y: CY - Math.sin(at) * r - 23, w: 46, h: 46 });
+}
+const mid = (x: number, y: number, w: number, k: UiNode): UiNode => h(Box, { style: { position: "absolute", inset: { left: x - w / 2, top: y }, size: { width: w }, display: "flex", flexDirection: "column", alignItems: "center" } }, k);
+function Clock(p: { hour: number }): UiNode {
+  const rest = Math.ceil(left(p.hour)), late = rest <= 12, m = Math.floor(p.hour * 60 + .001) % 1440, g = Math.floor(m / 60), far = R + 146 * K;
+  return h(Box, { style: { size: { width: W, height: H } } }, h(Canvas, { canvas, style: { size: { width: W, height: H } } }),
+    mid(CX, CY - 31, 150, h(Say, { text: today === 2 ? "Final" : SHORT[today]!, size: today === 2 ? 26 : 32, color: PALE })),
+    mid(CX, CY - 1, 120, h(Text, { style: { ...TITLE, fontSize: 15, lineHeight: 1, color: late ? ROSE : LINE } }, "Day")),
+    mid(CX - far, CY - 20, 160, h(Say, { text: `${g % 12 === 0 ? 12 : g % 12}:${String(m % 60).padStart(2, "0")} ${g < 12 ? "AM" : "PM"}`, size: 22, color: PALE })),
+    mid(CX + far, CY - 20, 160, h(Say, { text: `${rest} ${rest === 1 ? "hour" : "hours"}`, size: 22, color: late ? "#ffd9dc" : PALE })));
 }
 
-const Clock = (): UiNode => h(Box, { style: { size: { width: W, height: H } } }, h(Canvas, { canvas, style: { size: { width: W, height: H } } }));
-const Card = (p: { n: number; rest: number }): UiNode => h(Box, { style: { position: "absolute", inset: { left: 0, top: 0 }, size: { width: 1920, height: 1080 }, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "#000000e6", enter: { duration: .6, opacity: 0 }, exit: { duration: 1.2, opacity: 0 } } },
-  h(Text, { style: { font: "game", fontSize: 40, color: DIM, enter: { duration: 1, delay: .3, opacity: 0 } } }, "Dawn of"),
-  h(Box, { style: { size: { width: 560, height: 2 }, background: "#b8924c", enter: { duration: 1, delay: .5, scale: .1 } } }),
-  h(Text, { style: { font: "game", fontSize: 92, color: p.n === 2 ? RED : PALE, enter: { duration: 1.1, delay: .6, opacity: 0 } } }, `The ${NAMES[p.n]} Day`),
-  h(Box, { style: { size: { width: 560, height: 2 }, background: "#b8924c", enter: { duration: 1, delay: .5, scale: .1 } } }),
-  h(Text, { style: { font: "game", fontSize: 34, color: p.n === 2 ? RED : GOLD, enter: { duration: 1, delay: 1.3, opacity: 0 } } }, `${p.rest} hours left`));
-
-const cell = { size: { width: 148, height: 138 }, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 10, border: 2 } as const;
-function Masks(p: { list: Mask[]; has: ReadonlySet<string> }): UiNode {
-  const n = p.list.filter((m) => m.item && p.has.has(m.item)).length;
-  return h(Box, { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: 18, size: { width: "100%", height: "100%" }, justifyContent: "center" } },
-    h(Text, { style: { font: "game", fontSize: 30, color: GOLD } }, `Masks   ${n} / ${p.list.length}`),
-    h(Box, { style: { display: "flex", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 12, size: { width: 1290 } } }, p.list.map((m, i) => {
-      const mine = !!m.item && p.has.has(m.item);
-      return h(Box, { key: i, style: { ...cell, background: mine ? "#3a2a14e0" : "#120d08b0", borderColor: mine ? "#d8b366" : "#4b3b22" } },
-        mine ? h(Icon, { item: m.item!, style: { size: { width: 78, height: 78 } } }) : h(Text, { style: { font: "game", fontSize: 46, color: "#55452a" } }, "?"),
-        h(Text, { maxLines: 2, style: { font: "game", fontSize: 16, lineHeight: 1.05, color: mine ? PALE : "#8b7a58", textAlign: "center", size: { width: 136 } } }, m.name));
-    })));
+// ---- the card at dawn
+const fill = { position: "absolute", inset: { left: 0, top: 0 } } as const;
+function Card(p: { n: number; rest: number }): UiNode {
+  const final = p.n === 2, glow = { enter: { duration: 1.1, delay: .5, opacity: 0 } } as const;
+  return h(Box, { style: { ...fill, size: { width: 3840, height: 2160 }, background: "#050209", enter: { duration: .45, opacity: 0 }, exit: { duration: 1.3, opacity: 0 } } }, h(Box, { style: { ...fill, size: { width: 1920, height: 1080 }, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" } },
+    h(Text, { style: { ...TITLE, fontSize: 46, color: final ? ROSE : LINE, ...glow } }, "Dawn of"),
+    h(Image, { src: art(final ? "rule-late" : "rule"), style: { size: { width: 760, height: 51 }, margin: { top: 12, bottom: 2 }, enter: { duration: 1.2, delay: .35, scale: .2, opacity: 0 } } }),
+    h(Text, { style: { ...TITLE, fontSize: 108, lineHeight: 1.15, color: PALE, enter: { duration: 1.3, delay: .7, opacity: 0 } } }, `The ${NAMES[p.n]} Day`),
+    h(Image, { src: art(final ? "rule-late" : "rule"), style: { size: { width: 760, height: 51 }, margin: { top: 6, bottom: 12 }, rotate: 0, enter: { duration: 1.2, delay: .35, scale: .2, opacity: 0 } } }),
+    h(Box, { style: { enter: { duration: 1.1, delay: 1.5, opacity: 0 } } }, h(Say, { text: `- ${p.rest} Hours Remain -`, size: 42, color: final ? ROSE : LINE }))));
 }
-function Notebook(p: { people: Person[]; at: number }): UiNode {
-  const line = 900, x = Math.max(0, Math.min(1, p.at / 72));
-  return h(Box, { style: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 7, size: { width: "100%", height: "100%" } } },
-    h(Box, { style: { display: "flex", flexDirection: "row", size: { width: 300 + line } } }, h(Text, { style: { font: "game", fontSize: 28, color: GOLD, size: { width: 300 } } }, "Notebook"),
-      [0, 1, 2].map((i) => h(Box, { key: i, style: { size: { width: line / 3, height: 34 }, display: "flex", alignItems: "center", justifyContent: "center", background: i === today ? "#5b3c14d0" : "#1a130ab0", border: 1, borderColor: "#6e552c" } }, h(Text, { style: { font: "game", fontSize: 20, color: i === today ? PALE : DIM } }, `${SHORT[i]} day`)))),
-    p.people.map((q, i) => h(Box, { key: i, style: { display: "flex", flexDirection: "row", alignItems: "center", size: { width: 300 + line, height: 44 } } },
-      h(Box, { style: { size: { width: 300 }, display: "flex", flexDirection: "column" } }, h(Text, { style: { font: "game", fontSize: 20, color: PALE } }, q.name), h(Text, { style: { font: "game", fontSize: 14, color: DIM } }, q.where)),
-      h(Box, { style: { size: { width: line, height: 30 }, background: i % 2 ? "#17110ab8" : "#20180eb8", border: 1, borderColor: "#4b3b22", display: "flex", alignItems: "center", justifyContent: "center" } },
-        h(Text, { style: { font: "game", fontSize: 14, color: "#6f5f40" } }, "not met yet"), h(Box, { style: { position: "absolute", inset: { left: line * x, top: 0 }, size: { width: 3, height: 30 }, background: RED } })))));
+
+// ---- pages
+/** One of the pictures, over its place. */
+const Pic = (p: { src: string; w: number; h: number; x?: number; y?: number }): UiNode => h(Image, { src: art(p.src), fit: "fill", style: { position: "absolute", inset: { left: p.x ?? 0, top: p.y ?? 0 }, size: { width: p.w, height: p.h } } });
+const held = (m: Mask): boolean => { if (!m.item) return false; try { return (items.held(m.item) ?? 0) > 0; } catch { return false; } };
+const wears = (m: Mask): string => (m.item ?? "").replace("Item_Mask_", "Armor_Child_Mask_");
+/** A mask chosen in the menu is put on once it is closed: the game takes no change of gear while it is paused. */
+let chosen: Mask | null = null, on: string | null = null;
+
+const S = 132, GAP = 8;
+/** A control in a shape of its own: the kit would draw a square round what has the focus, which is cut away here. */
+const Bare = (p: { w: number; h: number; label: string; name: string; first: boolean; pick: () => void; press: () => void; lit: boolean; children?: UiNode }): UiNode => h(Box, { style: { size: { width: p.w, height: p.h }, transition: { scale: .14 }, scale: p.lit ? 1.05 : 1 } },
+  h(Box, { style: { ...fill, size: { width: p.w, height: p.h } } }, p.children),
+  h(Box, { style: { ...fill, size: { width: p.w, height: p.h }, overflow: "clip" } }, h(Pressable, { label: p.label, focusKey: p.name, autoFocus: p.first, onFocus: p.pick, onPress: p.press, style: { position: "absolute", size: { width: p.w + 12, height: p.h + 12 }, translate: { x: -6, y: -6 } } })));
+const Slot = (p: { mask: Mask; mine: boolean; worn: boolean; lit: boolean; first: boolean; pick: () => void; press: () => void }): UiNode => h(Bare, { w: S, h: S, label: p.mask.name, name: "mask-" + p.mask.name, first: p.first, pick: p.pick, press: p.press, lit: p.lit },
+  h(Box, { style: { size: { width: S, height: S }, display: "flex", alignItems: "center", justifyContent: "center" } }, h(Pic, { src: "slot", w: S, h: S }),
+    p.mine ? h(Icon, { item: p.mask.item!, style: { size: { width: 78, height: 78 } } }) : h(Image, { src: art("mask"), style: { size: { width: 88, height: 88 }, opacity: .8 } }),
+    h(Pic, { src: p.lit ? "slot-lit" : "slot-line", w: S, h: S }),
+    p.worn ? h(Image, { src: art("moon"), style: { position: "absolute", inset: { left: S - 52, top: S - 54 }, size: { width: 38, height: 38 } } }) : null));
+function Masks(p: { list: Mask[]; stamp: number }): UiNode {
+  const [at, pick] = useState(0), [, again] = useState(0), m = p.list[at] ?? p.list[0]!, mine = held(m), worn = (x: Mask): boolean => !!x.item && (chosen ? chosen === x : on === x.item);
+  const wear = (x: Mask): void => { if (!held(x)) return; chosen = worn(x) ? { name: "" } : x; again((n) => n + 1); };
+  const n = p.list.filter(held).length;
+  return h(PauseMenu, { actions: mine ? [{ key: "wear", label: worn(m) ? "Take off" : "Put on", button: "x", onPress: () => wear(m) }] : [] } as Parameters<typeof PauseMenu>[0],
+    h(Box, { style: { ...fill, size: { width: "100%", height: "100%" }, display: "flex", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 56 } },
+      h(Box, { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: 16 } },
+        h(Box, { style: { display: "flex", flexDirection: "row", alignItems: "baseline", justifyContent: "spaceBetween", size: { width: 6 * S + 5 * GAP } } }, h(Text, { style: { ...TITLE, fontSize: 36, color: PALE } }, "Masks"), h(Say, { text: `${n} / ${p.list.length}`, size: 28, color: LINE })),
+        h(Box, { style: { display: "flex", flexDirection: "row", flexWrap: "wrap", gap: GAP, size: { width: 6 * S + 5 * GAP } } },
+          p.list.map((x, i) => h(Slot, { key: x.name, mask: x, mine: held(x), worn: worn(x), lit: i === at, first: i === at, pick: () => pick(i), press: () => wear(x) })))),
+      h(Box, { style: { size: { width: 500, height: 600 }, display: "flex", flexDirection: "column", alignItems: "center", padding: { left: 70, right: 70, top: 62, bottom: 66 } } },
+        h(Pic, { src: "panel", w: 500, h: 600 }),
+        h(Box, { style: { size: { width: 190, height: 190 }, display: "flex", alignItems: "center", justifyContent: "center" } }, mine ? h(Icon, { item: m.item!, style: { size: { width: 170, height: 170 } } }) : h(Image, { src: art("mask"), style: { size: { width: 180, height: 180 } } })),
+        h(Text, { maxLines: 2, style: { ...TITLE, fontSize: 34, color: PALE, textAlign: "center", margin: { top: 10 } } }, m.name),
+        h(Image, { src: art("rule-short"), style: { size: { width: 330, height: 38 }, margin: { top: 2, bottom: 8 } } }),
+        h(Text, { style: { ...BODY, fontSize: 22, lineHeight: 1.35, color: mine ? LINE : DIM, textAlign: "center" } }, m.says ?? ""),
+        h(Box, { style: { flexGrow: 1 } }),
+        h(Text, { style: { ...BODY, fontSize: 20, color: worn(m) ? GOLD : mine ? PALE : FAINT, textAlign: "center" } }, worn(m) ? (chosen === m ? "You put it on as the menu closes." : "You are wearing it.") : mine ? "You have this mask." : m.where ? `Not found yet. ${m.where}` : "Not found yet."))));
+}
+
+const LW = 300, BW = 610, RH = 44;
+/** Where someone can be met: a brush's stroke over those hours, which comes in to a point at both ends. */
+function meets(g: Draw, l: Meeting[], now: number, lit: boolean): void {
+  for (const m of l) {
+    const a = m.from / 72 * BW, b = Math.max(a + 11, m.to / 72 * BW), w = b - a, y = RH / 2, k = Math.min(9, w * .42), t = lit ? 8.5 : 7;
+    const top: [number, number][] = [], low: [number, number][] = [];
+    for (let i = 0; i <= 12; i++) { const u = i / 12, e = Math.min(1, Math.min(u * w, (1 - u) * w) / k), v = t * Math.sin(e * Math.PI / 2) ** .8 * (1 + .09 * Math.sin(u * 9 + a)); top.push([a + u * w, y - v]); low.push([a + u * w, y + v * .94]); }
+    const over = m.to <= now, on = m.from <= now && !over;
+    g.path({ points: [...top, ...low.reverse()], closed: true, fill: over ? "#9a82c6a0" : on ? "#ffe0a0" : "#dcc0ff", fillTo: over ? "#6b549480" : on ? "#e99a3c" : "#9a5fe6", stroke: over ? "#cdb6f260" : "#fff8ffd0", lineWidth: lit && !over ? 1.8 : 1.2 } as Parameters<Draw["path"]>[0]);
+  }
+  const x = Math.max(0, Math.min(1, now / 72)) * BW; // (now)
+  g.path({ points: [[x - 5, 0], [x + 5, 0], [x + 1.1, 9], [x + 1.1, RH - 9], [x + 5, RH], [x - 5, RH], [x - 1.1, RH - 9], [x - 1.1, 9]], closed: true, fill: "#ffd27af0" });
+}
+function Notebook(p: { people: Person[]; now: number }): UiNode {
+  const [at, pick] = useState(0), q = p.people[at] ?? p.people[0]!, d = Math.min(2, Math.floor(p.now / 24));
+  const clock = (n: number): string => { const v = (n + DAWN) % 24, m = Math.round((v % 1) * 60), g = Math.floor(v); return `${g % 12 === 0 ? 12 : g % 12}:${String(m).padStart(2, "0")} ${g < 12 ? "AM" : "PM"}`; };
+  const next = (q.meets ?? []).find((m) => m.to > p.now);
+  return h(PauseMenu, null, h(Box, { style: { ...fill, size: { width: "100%", height: "100%" }, display: "flex", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 44 } },
+    h(Box, { style: { display: "flex", flexDirection: "column", gap: 4, size: { width: LW + BW + 12 } } },
+      h(Box, { style: { display: "flex", flexDirection: "row", alignItems: "center", gap: 12, margin: { bottom: 6 } } }, h(Text, { style: { ...TITLE, fontSize: 34, color: PALE, size: { width: LW } } }, "Bombers' Notebook"),
+        h(Box, { style: { display: "flex", flexDirection: "row", size: { width: BW } } }, [0, 1, 2].map((i) => h(Box, { key: i, style: { size: { width: BW / 3 }, display: "flex", alignItems: "center", justifyContent: "center" } }, h(Text, { style: { ...TITLE, fontSize: 24, color: i === d ? GOLD : DIM } }, `${SHORT[i]} Day`))))),
+      p.people.map((w, i) => h(Bare, { key: w.name, w: LW + BW + 12, h: RH, label: w.name, name: "person-" + w.name, first: i === at, pick: () => pick(i), press: () => pick(i), lit: false },
+        h(Box, { style: { size: { width: LW + BW + 12, height: RH }, display: "flex", flexDirection: "row", alignItems: "center", gap: 12 } },
+          h(Box, { style: { size: { width: LW, height: RH }, display: "flex", alignItems: "center", padding: { left: 40 } } }, h(Pic, { src: i === at ? "row-lit" : "row", w: LW, h: RH }), h(Text, { maxLines: 1, style: { ...TITLE, fontSize: 21, color: i === at ? PALE : LINE } }, w.name)),
+          h(Box, { style: { size: { width: BW, height: RH }, opacity: i === at ? 1 : .82 } }, h(Pic, { src: "band", w: BW, h: RH }), h(Canvas, { style: { ...fill, size: { width: BW, height: RH } }, onDraw: (g: Draw) => meets(g, w.meets ?? [], p.now, i === at) })))))),
+    h(Box, { style: { size: { width: 440, height: 528 }, display: "flex", flexDirection: "column", alignItems: "center", padding: { left: 62, right: 62, top: 66, bottom: 62 } } },
+      h(Pic, { src: "panel", w: 440, h: 528 }),
+      h(Text, { maxLines: 2, style: { ...TITLE, fontSize: 33, color: PALE, textAlign: "center" } }, q.name),
+      h(Text, { style: { ...BODY, fontSize: 20, color: GOLD, textAlign: "center", margin: { top: 4 } } }, q.where),
+      h(Image, { src: art("rule-short"), style: { size: { width: 300, height: 35 }, margin: { top: 6, bottom: 8 } } }),
+      h(Text, { style: { ...BODY, fontSize: 20, lineHeight: 1.35, color: LINE, textAlign: "center" } }, q.says ?? ""),
+      h(Box, { style: { flexGrow: 1 } }),
+      next ? h(Box, { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: 4 } },
+        h(Text, { style: { ...BODY, fontSize: 19, color: next.from <= p.now ? GOLD : DIM, textAlign: "center" } }, next.from <= p.now ? `Now, until ${clock(next.to)}` : `${SHORT[Math.min(2, Math.floor(next.from / 24))]} Day, ${clock(next.from)}`),
+        h(Text, { style: { ...TITLE, fontSize: 21, lineHeight: 1.25, color: PALE, textAlign: "center" } }, next.what)) : h(Text, { style: { ...BODY, fontSize: 20, color: FAINT, textAlign: "center" } }, "Nothing more these three days."))));
 }
 
 export function days(d: Days | undefined): void {
   if (!d) return;
-  let clock: Mounted | null = null, card: Mounted | null = null, was = "", drawn = -1, seen = false;
+  numerals = d.numerals ?? null;
+  let clock: Mounted | null = null, card: Mounted | null = null, drawn = -1, seen = false, stamp = 0;
   const fail = (what: string, e: unknown): void => { log.warn(`studio: ${what}: ${e}`); };
   const show = (n: number): void => {
     if (!d.cards) return;
-    try { card?.unmount(); card = mount(h(Card, { n, rest: (3 - n) * 24 }), { surface: "hud", stack: false, for: 4.5, hideWithGame: false }); } catch (e) { fail("the day's card", e); }
+    try { card?.unmount(); card = mount(h(Card, { n, rest: (3 - n) * 24 }), { surface: "hud", stack: false, for: 5, hideWithGame: false }); } catch (e) { fail("the day's card", e); }
   };
   const page = (id: string, label: string, body: () => UiNode): void => {
     try {
-      const p = game.pauseMenu.addPage({ id, label }, { after: "items" }), root = mount(body() as Parameters<typeof mount>[0], { surface: "pause", id });
-      p.onEnter.on(() => root.update(body() as Parameters<typeof root.update>[0]));
+      const p = createPausePage({ id, label }, { after: "items" }), up = p.mount(body() as Parameters<typeof p.mount>[0]);
+      p.onEnter.on(() => { stamp++; up.update(body() as Parameters<typeof up.update>[0]); });
     } catch (e) { fail(`the page ${label}`, e); }
   };
-  const held = (): Set<string> => { const s = new Set<string>(); for (const m of d.masks ?? []) if (m.item) try { if ((items.held(m.item) ?? 0) > 0) s.add(m.item); } catch { /* (no such thing in this build) */ } return s; };
   if (has("game.pauseMenu.addPage")) {
-    if (d.masks?.length) page("masks", "Masks", () => h(Masks, { list: d.masks!, has: held() }));
-    if (d.people?.length) page("notebook", "Notebook", () => h(Notebook, { people: d.people!, at: today * 24 + since(game.state().timeOfDay ?? DAWN) }));
+    if (d.masks?.length) page("masks", "Masks", () => h(Masks, { list: d.masks!, stamp }));
+    if (d.people?.length) page("notebook", "Notebook", () => h(Notebook, { people: d.people!, now: today * 24 + since(game.state().timeOfDay ?? DAWN) }));
   }
   game.frame.on(() => {
-    const s = game.state(), here = s.mode !== "title" && d.maps.includes(s.map ?? ""), hour = s.timeOfDay ?? null;
+    const s = game.state(), here = s.mode !== "title" && s.mode !== "loading" && d.maps.includes(s.map ?? ""), hour = s.timeOfDay ?? null;
+    if (chosen && s.mode === "play" && !s.loading) { // (the menu is closed)
+      const m = chosen; chosen = null;
+      try {
+        if (!m.item) { items.setAccessoryWorn(false); on = null; }
+        else if (items.setEquipment("accessory", wears(m))) { on = m.item; game.after(.15, () => { try { items.setAccessoryWorn(true); } catch (e) { fail(m.name, e); } }); }
+        else fail(m.name, "the game did not take it");
+      } catch (e) { fail(m.name || "the mask", e); }
+    }
     if (here && hour !== null && !s.loading) {
       // (a dawn is the hour passing six by itself; a song that turns the hour back far is none)
       if (last !== null && last < DAWN && hour >= DAWN && hour - last < 4) { today = (today + 1) % 3; show(today); }
       last = hour;
       if (!seen && s.mode === "play") { seen = true; if (today === 0) show(0); }
-      if (d.clock !== false) {
-        if (!clock) try { clock = mount(h(Clock, {}), { surface: "hud", region: "bottom", id: "three-days", title: "Three-day clock", margin: 14 }); drawn = -1; } catch (e) { d.clock = false; fail("the clock", e); }
+      if (d.clock !== false && s.mode === "play" && !card?.isMounted) {
+        if (!clock) try { clock = mount(h(Clock, { hour }), { surface: "hud", region: "bottom", id: "three-days", title: "Three-day clock", margin: 6 }); drawn = -1; } catch (e) { d.clock = false; fail("the clock", e); }
         const m = Math.floor(hour * 60);
-        if (clock && m !== drawn && canvas.redraw((g) => face(g, hour))) drawn = m;
-      }
+        if (clock && m !== drawn) { clock.update(h(Clock, { hour })); if (canvas.redraw((g) => face(g, hour))) drawn = m; }
+      } else if (clock) { clock.unmount(); clock = null; }
     } else {
       if (clock) { clock.unmount(); clock = null; }
       if (!here) last = null;
     }
-    was = s.map ?? "";
   });
-  void was;
 }

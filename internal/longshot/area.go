@@ -63,12 +63,13 @@ type mapSeat struct {
 	At    int    // its entry, in both lists
 	Map   string // one of its maps
 	Place string // in words
+	Pane  string // its name on the map of the world
 }
 
 // Those least missed first: child Link never comes to the first two. None that a warp song leads to.
-var mapSeats = []mapSeat{{18, "HountedWasteland_Child", "the Haunted Wasteland"}, {6, "GerudoFortress_Adult", "Gerudo's Fortress"}, {7, "LostWood_Child", "the Lost Woods"},
-	{17, "GerudoValley_Child", "Gerudo Valley"}, {15, "ZoraFountain_Child", "Zora's Fountain"}, {12, "DeathMountainTrail_Child", "Death Mountain Trail"}, {14, "ZoraRiver_Child", "Zora's River"},
-	{5, "ZoraDomain_Child", "Zora's Domain"}, {4, "GoronCity_Child", "Goron City"}, {10, "HyruleCastle", "Hyrule Castle"}, {1, "KakarikoVillage_Child", "Kakariko Village"}, {0, "KokiriForest_Child", "Kokiri Forest"}}
+var mapSeats = []mapSeat{{18, "HountedWasteland_Child", "the Haunted Wasteland", "Pa_Desert_00"}, {6, "GerudoFortress_Adult", "Gerudo's Fortress", "Pa_Fortress_00"}, {7, "LostWood_Child", "the Lost Woods", "Pa_LostWood_00"},
+	{17, "GerudoValley_Child", "Gerudo Valley", "Pa_Valley_00"}, {15, "ZoraFountain_Child", "Zora's Fountain", "Pa_Fountain_00"}, {12, "DeathMountainTrail_Child", "Death Mountain Trail", "Pa_Trail_00"}, {14, "ZoraRiver_Child", "Zora's River", "Pa_River_00"},
+	{5, "ZoraDomain_Child", "Zora's Domain", "Pa_ZoraDomain_00"}, {4, "GoronCity_Child", "Goron City", "Pa_GoronCity_00"}, {10, "HyruleCastle", "Hyrule Castle", "Pa_Castle_00"}, {1, "KakarikoVillage_Child", "Kakariko Village", "Pa_Village_00"}, {0, "KokiriForest_Child", "Kokiri Forest", "Pa_KokiriForest_00"}}
 
 // seat is the next place to take, past those whose maps the project's own scenes are in; nil when none is left.
 func (c *compiler) seat(s *core.Scene) *mapSeat {
@@ -116,7 +117,13 @@ func (c *compiler) placeOf(s *core.Scene, seat *mapSeat) error {
 	} else if menus <= seat.At || captures <= seat.At {
 		return core.Errf("engine_failed", "the game's map screen is not as the studio knows it")
 	}
-	if c.seats > 2 {
+	if c.world != nil {
+		if p, ok := c.world.at[s.ID]; ok {
+			c.world.panes[seat.Pane] = p
+		} else {
+			c.problem("warning", s.ID, "%s has no place on the project's map of the world: world_map_set gives it one", s.Name)
+		}
+	} else if c.seats > 2 {
 		c.problem("warning", s.ID, "the map of %s takes the place of %s's: the game has room for thirty", s.Name, seat.Place)
 	}
 	pic := s.Map + "_00"

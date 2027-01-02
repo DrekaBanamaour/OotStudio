@@ -30,6 +30,8 @@ func block(format uint32) (w, h, n int) {
 		return 1, 1, 4
 	case ch == 0x1A, ch == 0x1D:
 		return 4, 4, 8
+	case ch == 0x2D:
+		return 4, 4, 16
 	case ch == 0x2F:
 		return 5, 5, 16
 	case ch >= 0x1B && ch <= 0x20:
