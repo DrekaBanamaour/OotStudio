@@ -5,13 +5,14 @@ import game from "longshot/game";
 import log from "longshot/log";
 import { holding } from "./songs.ts";
 import { dawning } from "./days.ts";
+import { hush } from "./hush.ts";
 
 export interface AreaMusic { map: string; out: string; loop?: string; at?: number; volume: number; fade: number; morning?: string; cuts?: Cuts }
 /** Files it can go on from, `name` and its number, each beginning at `at`; it comes round from `end` to `start`. */
 interface Cuts { name: string; at: number[]; start: number; end: number }
 
 const load = (f: string): Sound => audio.load(f, { stream: f.endsWith(".ogg") });
-const DAWN = 5.75, LATE = 8; // (the hours the game's own field sings its morning in)
+const DAWN = 5.75, LATE = 8, NIGHT = 18; // (the hours the game's own field sings its morning in)
 
 /** One playing of a track. Its first sound has the start and then the loop over and over, minutes of it; when that is over
  *  the loop's own sound goes on, round and round. (One made before has `at`: its loop plays along unheard until then.)
@@ -87,7 +88,7 @@ export function music(l: AreaMusic[] | undefined): void {
     if (!now) return;
     if (dawning()) {
       if (!carded) { carded = true; rested = null; if (song) { song.end(0.12); leaving.push(song); song = null; } if (tune) sang = true; stopTune(); }
-      if (now.morning && h !== null && hour !== null && hour < DAWN && h >= DAWN && h < LATE) sang = true;
+      if (now.morning && h !== null && h >= DAWN && h < LATE) sang = true; // (a new day, however it came)
       hour = h;
       return;
     }
@@ -95,7 +96,7 @@ export function music(l: AreaMusic[] | undefined): void {
       carded = false; wait = 0; fade = 0.2;
       if (sang) { sang = false; dawn(); return; }
     }
-    if (holding) {
+    if (holding || hush.on > 0) {
       if (song) {
         const c = now.cuts, at = song.where();
         song.end(0.25); leaving.push(song); song = null;
@@ -126,6 +127,12 @@ export function music(l: AreaMusic[] | undefined): void {
       tune.setVolume(loud * Math.min(1, now.volume));
       if (tune.playing()) return;
       tune = null; wait = 0.6;
+    }
+    // (a field that greets the sun is still at night, as the game's own is: its music ends at dusk and comes after the morning's tune)
+    if (now.morning && h !== null && (h >= NIGHT || h < DAWN)) {
+      if (song) { song.end(5); leaving.push(song); song = null; log.info("studio: night: the music ends"); }
+      rested = null; fade = null;
+      return;
     }
     if (wait > 0) { wait -= dt; return; }
     if (!song) {

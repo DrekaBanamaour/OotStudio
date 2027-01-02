@@ -60,6 +60,17 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.9.1
+
+- **The project's songs are played back as the game's own are.** Each takes the place of one of the game's songs that is turned off:
+  Link plays it again in his light, its notes come over the staff, "You played ...!" ends it, and it is in the songbook by its name. The
+  tune is made from its notes.
+- A film no longer ends in a fall: Link is put down before the picture goes, and nothing hurts him in one.
+- The black bars and the fades of cutscenes reach the right edge of a window that is wider than the picture.
+- An area's music rests from the end of a song until what the song does is over, and in films. One with the game's morning tune is still
+  from dusk, and begins after that tune.
+- State: built and run over Longshot's fake game. **The songs' playback is not yet seen in the game.**
+
 ## New in 1.9.0
 
 - **Films from Blender.** Animate the camera, Link's whole body and anything else in Blender, export one `.ootfilm` with the studio's

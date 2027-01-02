@@ -137,6 +137,7 @@ type rtSong struct {
 	Text   string   `json:"text,omitempty"`
 	Time   string   `json:"time,omitempty"`
 	Film   string   `json:"film,omitempty"`
+	Seat   string   `json:"seat,omitempty"` // the song of the game's whose place it has, as songPlayed names it
 }
 
 // noteButton is the button of the game's controller that plays each note.
@@ -202,8 +203,9 @@ type compiler struct {
 	rows                map[string][]string // rows added to the game's lists, by file
 	startRows, areaRows []string
 	aliases             []alias
-	notes               []note   // texts in the game's message files
-	menuOps, captureOps []string // the zones' places on the map screen
+	tunes               []map[string]any // sounds in place of streams of the game's
+	notes               []note           // texts in the game's message files
+	menuOps, captureOps []string         // the zones' places on the map screen
 	pageOps, flagOps    []string
 	hills               map[string]bool    // the light settings of the zones with far hills
 	visits              []string           // the zones' maps, for the game's list of places visited
@@ -767,6 +769,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		Start  *string           `json:"start"`
 		Songs  []rtSong          `json:"songs,omitempty"`
 		Quiet  []string          `json:"quiet,omitempty"`
+		Known  []string          `json:"known,omitempty"` // the melodies Link has for the project's songs
 		Kit    *rtKit            `json:"kit,omitempty"`
 		Gear   []rtGear          `json:"gear,omitempty"`
 		Own    map[string]string `json:"own,omitempty"`
@@ -886,7 +889,8 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		}
 		rt.Scenes = append(rt.Scenes, r)
 	}
-	turns := false
+	turns, seats := false, c.takeSeats(p)
+	c.seated(seats)
 	for _, x := range p.Songs {
 		r := rtSong{ID: x.ID, Name: x.Name, Scenes: append([]string{}, x.Scenes...), Does: x.Effect.Kind, Event: x.Effect.Event, Time: x.Effect.Time, Film: x.Effect.Cutscene}
 		if x.Effect.Text != "" {
@@ -895,6 +899,12 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 				c.problem("error", "", "the song %s: %v", x.Name, err)
 			}
 			r.Text = n
+		}
+		for _, s := range seats {
+			if s.song == x {
+				r.Seat = songNames[s.at]
+				rt.Known = append(rt.Known, "Item_Melody_"+core.GameSongs[s.at])
+			}
 		}
 		if r.Time != "" {
 			if rt.Days == nil {
@@ -930,11 +940,13 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		}
 	}
 	if len(p.Quiet) > 0 {
-		c.files["patches/songs-quiet.json"] = quietSongs(p.Quiet)
+		c.files["patches/songs-quiet.json"] = quietSongs(p.Quiet, seats)
 		c.rep.Patches++
 		if len(rt.Songs) > 0 {
 			for _, n := range p.Quiet {
-				rt.Quiet = append(rt.Quiet, "Item_Melody_"+n)
+				if !slices.Contains(rt.Known, "Item_Melody_"+n) {
+					rt.Quiet = append(rt.Quiet, "Item_Melody_"+n)
+				}
 			}
 		}
 	}
@@ -970,7 +982,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 	}
 	c.rep.Props = len(c.props)
 	perms, extra := []string{}, ""
-	if len(c.places) > 0 || len(items) > 0 || len(c.talks) > 0 || c.music != nil || len(c.aliases) > 0 || len(c.notes) > 0 {
+	if len(c.places) > 0 || len(items) > 0 || len(c.talks) > 0 || c.music != nil || len(c.tunes) > 0 || len(c.aliases) > 0 || len(c.notes) > 0 {
 		perms = append(perms, "content.add")
 		if len(items) > 0 { // (a bag keeps a new item only in a save that knows its flags)
 			perms = append(perms, "save.flags")
@@ -992,7 +1004,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		lap("scenes")
 		c.quick()
 		lap("textures packed")
-		c.files["data/content.json"] = []byte(js(map[string]any{"props": c.props, "solids": append([]solids{}, c.solids...), "places": c.places, "items": append([]*gear{}, items...), "aliases": append([]alias{}, c.aliases...), "talks": append([]talk{}, c.talks...), "music": c.music, "notes": append([]note{}, c.notes...)}) + "\n")
+		c.files["data/content.json"] = []byte(js(map[string]any{"props": c.props, "solids": append([]solids{}, c.solids...), "places": c.places, "items": append([]*gear{}, items...), "aliases": append([]alias{}, c.aliases...), "talks": append([]talk{}, c.talks...), "music": c.music, "tunes": append([]map[string]any{}, c.tunes...), "notes": append([]note{}, c.notes...)}) + "\n")
 	}
 	names := []string{}
 	for f := range c.patches {
@@ -1100,6 +1112,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 				perms = append(perms, "audio")
 			}
 		}
+		c.files["src/hush.ts"] = []byte("// Made by OOT Studio: while `on` is over 0 the areas' music rests: a song does what it does, or a film plays.\nexport const hush = { on: 0 };\n")
 		if rt.any() || !release {
 			c.files["src/story.ts"] = storyTS
 			c.files["src/film.ts"] = []byte("// Made by OOT Studio: no cutscene is a film from Blender.\nexport class Reel { static open(..._: unknown[]): Promise<any> { return Promise.reject(new Error(\"no film\")); } }\n")
@@ -1181,7 +1194,7 @@ func writeMod(dir string, files map[string][]byte) (changed bool, err error) {
 		return false, err
 	}
 	live := func(f string) bool {
-		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/film.ts" || strings.HasPrefix(f, "films/") || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/pass.ts" || f == "src/days.ts" || f == "src/ask.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
+		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/hush.ts" || f == "src/film.ts" || strings.HasPrefix(f, "films/") || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/pass.ts" || f == "src/days.ts" || f == "src/ask.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
 	}
 	err = filepath.WalkDir(dir, func(f string, d os.DirEntry, e error) error {
 		if e != nil || d.IsDir() {

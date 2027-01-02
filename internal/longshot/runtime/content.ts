@@ -8,7 +8,7 @@ interface Place { id: string; map: string; age: "child" | "adult"; layer: "dynam
   position: [number, number, number]; rotation: [number, number, number]; scale?: [number, number, number];
   params?: { [key: string]: never }; createRange?: number; bakeable?: boolean }
 interface Solids { id: string; from: string; mesh?: { file: string; shape: string }; remove?: string[]; components: { [ref: string]: { [path: string]: never } } }
-interface Data { props: Prop[]; solids?: Solids[]; places: Place[]; aliases?: { from: string; to: string }[]; talks?: { event: string; label: string; text: string; yes?: string; no?: string }[]; music?: { replace: string; file: string } | null; items?: Gear[]; notes?: { file: string; label: string; text: string }[] }
+interface Data { props: Prop[]; solids?: Solids[]; places: Place[]; aliases?: { from: string; to: string }[]; talks?: { event: string; label: string; text: string; yes?: string; no?: string }[]; music?: { replace: string; file: string } | null; tunes?: { replace: string; file: string }[]; items?: Gear[]; notes?: { file: string; label: string; text: string }[] }
 interface Gear { model?: { id: string }; item?: { id: string }; change?: { actor: string }; also?: string[]; texts?: [string, string][] }
 
 const data = JSON.parse(files.textSync("data/content.json")) as Data;
@@ -40,6 +40,7 @@ for (const { prop, actor, ...rest } of data.places) {
 for (const a of data.aliases ?? []) content.alias(a);
 // (a sound of the project's in place of one of the game's streams)
 if (data.music) content.sound(data.music);
+for (const t of data.tunes ?? []) content.sound(t);
 // (the names of the project's own areas, as the map, the arrival and a save file show them)
 for (const n of data.notes ?? []) content.text(n);
 // (texts in the game's own window: each an event made of one of the game's, that says it)

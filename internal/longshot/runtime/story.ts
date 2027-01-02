@@ -12,6 +12,7 @@ import storage from "longshot/storage";
 import log from "longshot/log";
 import { pad } from "longshot/input";
 import { Reel } from "./film.ts";
+import { hush } from "./hush.ts";
 import { Box, Text, h, hideGameHud, mount, notify, showActionPrompt, type Mounted, type UiNode } from "longshot/ui";
 
 type V3 = readonly [number, number, number];
@@ -78,9 +79,9 @@ let root: Mounted | null = null, drawn = "";
 const full = { position: "absolute", inset: { left: 0, top: 0 }, size: { width: 1920, height: 1080 } } as const;
 function Picture(p: { now: typeof ui }): UiNode {
   const { bars, fade, say, title } = p.now, c = fade.color as `#${string}`;
-  const bar = (y: number): UiNode => h(Box, { style: { position: "absolute", inset: { left: 0, top: y }, size: { width: 1920, height: 124 }, background: "#000000", translate: { y: bars ? 0 : y ? 130 : -130 }, transition: { translate: 0.5 } } });
+  const bar = (y: number): UiNode => h(Box, { style: { position: "absolute", inset: { left: 0, top: y }, size: { width: 3840, height: 124 }, background: "#000000", translate: { y: bars ? 0 : y ? 130 : -130 }, transition: { translate: 0.5 } } });
   return h(Box, { style: full }, bar(0), bar(956),
-    h(Box, { style: { ...full, background: c, opacity: fade.on ? 1 : 0, transition: { opacity: Math.max(0.01, fade.over) } } }),
+    h(Box, { style: { ...full, size: { width: 3840, height: 2160 }, background: c, opacity: fade.on ? 1 : 0, transition: { opacity: Math.max(0.01, fade.over) } } }),
     h(Box, { style: { ...full, display: "flex", alignItems: "center", justifyContent: "center", opacity: title?.on ? 1 : 0, transition: { opacity: 0.7 } } },
       title ? h(Text, { style: { font: "game", fontSize: 76, color: "#fff6da", textAlign: "center", maxSize: { width: 1500 } } }, title.text) : null),
     say ? h(Box, { style: { position: "absolute", inset: { left: 390, top: say.options ? 700 - 52 * say.options.length : 768 }, size: { width: 1140 }, minSize: { height: 190 }, padding: { left: 54, right: 54, top: 30, bottom: 30 }, background: "#0b1420d9", border: 2, borderColor: "#c9b06a99",
@@ -366,9 +367,10 @@ export async function play(c0: Cutscene, from = 0, soon?: () => void): Promise<v
   still(true);
   let reel: Reel | null = null;
   if (c.reel) {
+    hush.on++;
     // (the film's origin is where Link stands, and its front is his)
     const p = player.state()?.position, here = (): { at: [number, number, number]; yaw: number } => ({ at: p ? [p.x, p.y, p.z] : [0, 0, 0], yaw: player.actor()?.rotation?.yaw ?? 0 });
-    try { reel = await Reel.open(c.reel, here, host!.put); } catch (e) { log.warn(`studio: ${c.name}: its film could not be read: ${e}`); still(false); return; }
+    try { reel = await Reel.open(c.reel, here, host!.put); } catch (e) { log.warn(`studio: ${c.name}: its film could not be read: ${e}`); hush.on--; still(false); return; }
   }
   const filmed = (at: number): ReturnType<typeof viewAt> => { const v = reel?.step(at); return v ?? viewAt(c.keys, at); };
   const me = { id: c.id, t };
@@ -409,7 +411,10 @@ export async function play(c0: Cutscene, from = 0, soon?: () => void): Promise<v
       await during(() => open === 0);
       for (const s of c.cues.slice(next)) if (["flag", "vanish", "appear", "link", "spawn"].includes(s.kind)) await act({ ...s, play: undefined } as Step, true).catch(() => {});
     }
+    // (he is put down where he stood while the picture is still the film's last, and the height is forgotten)
+    if (reel) { reel.land(); let down = 0; await during((dt) => { reel!.hold(); filmed(c.length); down += dt; return down > 0.5; }); }
   } finally {
+    if (reel) hush.on--;
     skipping = false; shake = null; showing = null;
     reel?.end(); wipe(); letGo();
     for (const x of [view, hud, skip]) { try { x?.release(); } catch { /* (given back already) */ } }

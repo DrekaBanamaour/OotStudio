@@ -41,10 +41,10 @@ func SongBookPatch(songs []*core.Song) (patch []byte, ok bool) {
 
 // quietSongs makes songs of the game's unknown to the ocarina: in the book each has other notes, a shrill up and down
 // that no song has and no one plays by chance. (Entries are not taken out: the game's code finds some by their place.)
-func quietSongs(off []string) []byte {
-	ops := []string{}
+func quietSongs(off []string, seats []seat) []byte {
+	ops := bookOps(seats)
 	for i, n := range core.GameSongs {
-		if !slices.Contains(off, n) {
+		if !slices.Contains(off, n) || slices.ContainsFunc(seats, func(s seat) bool { return s.at == i }) {
 			continue
 		}
 		for k := 0; k < bookNotes[i]; k++ {

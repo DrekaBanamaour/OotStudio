@@ -6,6 +6,8 @@ import files from "longshot/files";
 import gfx from "longshot/gfx";
 import log from "longshot/log";
 import player from "longshot/player";
+import rules from "longshot/rules";
+import game from "longshot/game";
 
 type V3 = [number, number, number];
 /** Link's place and facing as the film's origin stands for them. */
@@ -45,10 +47,11 @@ const hex = (v: number): string => Math.max(0, Math.min(255, Math.round(v * 255)
 
 /** One film under way. */
 export class Reel {
-  #h: Head; #d: Float32Array; #g: Ground; #home: V3 | null; #turn: number; #shapes: (WorldShape | null)[] = []; #ball: WorldShape | null = null; #tint: string[] = []; #size: number; #sin: number; #cos: number; #ended = false; #put: (at: V3) => boolean; #warned = false;
+  #h: Head; #d: Float32Array; #g: Ground; #home: V3 | null; #turn: number; #shapes: (WorldShape | null)[] = []; #ball: WorldShape | null = null; #tint: string[] = []; #size: number; #sin: number; #cos: number; #ended = false; #down = false; #safe: { remove(): void } | null = null; #put: (at: V3) => boolean; #warned = false;
   private constructor(h: Head, d: Float32Array, g: Ground, put: (at: V3) => boolean) {
     this.#h = h; this.#d = d; this.#put = put;
     const p = player.state()?.position;
+    if (h.link && has("rules.damageTaken.add")) this.#safe = rules.damageTaken.add({ max: 0, last: true }); // (nothing hurts him in a film)
     this.#home = p ? [p.x, p.y, p.z] : null; this.#turn = player.actor()?.rotation?.yaw ?? g.yaw;
     this.#g = { at: [g.at[0], g.at[1] + h.high, g.at[2]], yaw: g.yaw };
     this.#sin = Math.sin(g.yaw * D); this.#cos = Math.cos(g.yaw * D);
@@ -85,7 +88,7 @@ export class Reel {
       view = { eye: this.#world([c(0), c(1), c(2)]), look: this.#world([c(3), c(4), c(5)]), fov: c(6), roll: ((roll + 540) % 360) - 180 };
       k = CAM;
     }
-    if (h.link) {
+    if (h.link && !this.#down) {
       const turn = ((d[b + k + 3]! - d[a + k + 3]! + 540) % 360) - 180, me = player.actor()?.actor;
       this.#put(this.#world([v(k), v(k + 1), v(k + 2)]));
       if (me) {
@@ -96,8 +99,8 @@ export class Reel {
         }
       }
       if (has("player.resetAirPeak")) player.resetAirPeak();
-      k += LINK + BONE * h.bones.length;
     }
+    if (h.link) k += LINK + BONE * h.bones.length;
     this.#shapes.forEach((s, j) => {
       if (!s) return;
       const o = k + j * THING, size = v(o + 7), seen = v(o + 11), off = size < .0015 || seen < .004;
@@ -112,18 +115,26 @@ export class Reel {
     if (this.#ball && view) this.#ball.moveTo(point(view.eye));
     return view;
   }
+  /** He is where he stood again, and stays there while `hold` is called: a fall is measured from where he last was high. */
+  land(): void { this.#down = true; this.hold(); }
+  hold(): void {
+    const me = player.actor()?.actor;
+    if (!this.#h.link || !me || !this.#down) return;
+    if (this.#home) this.#put(this.#home);
+    actors.setRotation(me, { yaw: this.#turn, pitch: 0, roll: 0 });
+    if (has("player.resetAirPeak")) player.resetAirPeak();
+  }
   /** Everything given back: what was drawn, Link's bones, and he himself where he was. */
   end(): void {
     if (this.#ended) return;
     this.#ended = true;
     for (const s of [...this.#shapes, this.#ball]) try { s?.release(); } catch { /* (gone) */ }
     this.#shapes = []; this.#ball = null;
-    const me = player.actor()?.actor;
+    const me = player.actor()?.actor, safe = this.#safe;
+    if (safe) { this.#safe = null; game.after(3, () => { try { safe.remove(); } catch { /* (gone) */ } }); }
     if (this.#h.link && me) {
       try { if (has("actors.clearPose")) actors.clearPose(me); } catch { /* (gone) */ }
-      if (this.#home) this.#put(this.#home);
-      actors.setRotation(me, { yaw: this.#turn, pitch: 0, roll: 0 });
-      if (has("player.resetAirPeak")) player.resetAirPeak();
+      this.land();
     }
   }
 }

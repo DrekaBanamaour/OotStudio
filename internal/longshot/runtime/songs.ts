@@ -9,10 +9,11 @@ import { pad, press } from "longshot/input";
 import gfx from "longshot/gfx";
 import items from "longshot/items";
 import { Box, Text, h, mount } from "longshot/ui";
+import { hush } from "./hush.ts";
 import { say } from "./ask.ts";
 
 /** `notes`: by the buttons that play them in the usual layout, `l r a y x` from the lowest. */
-export interface Song { id: string; name: string; notes: string[]; scenes: string[]; does: string; scene?: string; map?: string; go?: string; event?: string; glow?: string; text?: string; time?: string; film?: string }
+export interface Song { id: string; name: string; notes: string[]; scenes: string[]; does: string; scene?: string; map?: string; go?: string; event?: string; glow?: string; text?: string; time?: string; film?: string; seat?: string }
 
 const NOTES = ["l", "r", "a", "y", "x"] as const;
 /** The game's other layout for playing (its option Swap Ocarina-Playing Controls, "Classic") has the two low notes on
@@ -97,7 +98,7 @@ function drift(now: number): void {
 }
 
 /** Says over the picture which song it was. */
-function say(s: Song): void {
+function named(s: Song): void {
   const ink = { font: "game", color: "#f6efff", textAlign: "center" } as const;
   try {
     mount(h(Box, { style: { size: { width: 1100 }, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, enter: { duration: .5, opacity: 0 }, exit: { duration: .6, opacity: 0 } } },
@@ -105,28 +106,37 @@ function say(s: Song): void {
   } catch (e) { log.warn(`studio: the song's name: ${e}`); }
 }
 
-/** The songs of the game's own the project does without are forgotten: in each save once it is played. */
+/** The songs of the game's own the project does without are forgotten, and those whose places its own have are known: in
+ *  each save once it is played. */
 let forgot = "";
-function forget(quiet: readonly string[]): void {
+const given = new Set<string>();
+function forget(quiet: readonly string[], known: readonly string[]): void {
   const map = game.state().map ?? "";
   if (forgot === map || !map) return;
   forgot = map;
+  for (const k of known) try { if (items.held(k) === 0 && !given.has(k)) { given.add(k); void items.grant(k).finally(() => given.delete(k)); } } catch (e) { log.warn(`studio: ${k}: ${e}`); }
   for (const q of quiet) try { if ((items.held(q) ?? 0) > 0 && !items.remove(q)) forgot = ""; } catch (e) { log.warn(`studio: ${q}: ${e}`); }
 }
 
 /** Listens for the songs; `take` leads to a scene or a map. */
-export function listen(songs: readonly Song[], where: () => string | null, take: (s: Song) => Promise<string | null>, turn: (kind: string, show?: string) => Promise<string>, quiet: readonly string[] = []): void {
+export function listen(songs: readonly Song[], where: () => string | null, take: (s: Song) => Promise<string | null>, turn: (kind: string, show?: string) => Promise<string>, quiet: readonly string[] = [], known: readonly string[] = []): void {
   if (!songs.length || !has("input.pad.state")) return;
   const ear = new Ear(songs);
-  let clock = 0, next = 0, down = new Set<string>(), waiting: { song: Song; until: number; away: number } | null = null;
-  game.songPlayed.on(() => { // (one of the game's own, or this one where the game was given it: it ends the tune itself)
+  let clock = 0, next = 0, down = new Set<string>(), waiting: { song: Song; until: number; away: number; name: number; game: boolean } | null = null;
+  // (the game knows it: one of its own, or one of the project's in the place of one. It has Link play it back and says its
+  // name by itself, and ends the tune)
+  game.songPlayed.on((p) => {
     ear.forget();
-    if (waiting) waiting.away = clock + 12;
+    const s = songs.find((x) => x.seat === p.song);
+    if (s && !waiting && (!s.scenes.length || s.scenes.includes(where() ?? ""))) waiting = { song: s, until: 0, away: 0, name: 0, game: true };
+    if (!waiting) return;
+    log.info(`studio: the game plays ${waiting.song.name} back`);
+    waiting.game = true; waiting.away = clock + 22; waiting.until = clock + 50;
   });
   game.frame.on((f) => {
     clock += f.dt;
     drift(clock);
-    if (quiet.length && game.state().mode === "play" && !game.state().loading && player.state()) forget(quiet);
+    if ((quiet.length || known.length) && game.state().mode === "play" && !game.state().loading && player.state()) forget(quiet, known);
     if (clock >= next) { next = clock + 0.1; const now = ocarina(); if (now !== holding) { holding = now; ear.forget(); } }
     const b = pad.state().buttons as unknown as Record<string, boolean>, other = holding && classic(), now = new Set<string>(NOTES.filter((k) => b[other ? CLASSIC[k]! : k]));
     if (holding && !waiting) {
@@ -135,20 +145,21 @@ export function listen(songs: readonly Song[], where: () => string | null, take:
         const s = ear.note(k, clock);
         if (s && (!s.scenes.length || s.scenes.includes(where() ?? ""))) {
           log.info(`studio: the song ${s.name} was played`);
-          say(s);
           if (s.glow) { try { glow(s.glow, clock); } catch (e) { log.warn(`studio: particles: ${e}`); } }
-          waiting = { song: s, until: clock + 30, away: clock + 3.5 };
+          waiting = { song: s, until: clock + 30, away: clock + 3.5, name: clock + 1, game: false };
         }
       }
     }
     down = now;
     if (!waiting) return;
     const w = waiting;
+    if (w.name && clock >= w.name) { w.name = 0; if (!w.game) named(w.song); } // (the game does not know it: the studio says which it was)
     if (holding && clock >= w.away) { press("b"); w.away = clock + 1.5; } // (he puts the ocarina away, then it happens)
     const g = game.state();
     if (!holding && g.mode === "play" && !g.loading && player.state()) {
       waiting = null;
-      void act(w.song, take, turn).then((done) => { played.push({ song: w.song.id, at: clock, done }); if (played.length > 20) played.shift(); for (const f of told) f(w.song.id); });
+      hush.on++;
+      void act(w.game && /^you played/i.test(w.song.text ?? "") ? { ...w.song, text: undefined } as unknown as Song : w.song, take, turn).finally(() => { game.after(0.5, () => { hush.on--; }); }).then((done) => { played.push({ song: w.song.id, at: clock, done }); if (played.length > 20) played.shift(); for (const f of told) f(w.song.id); });
     } else if (clock > w.until) {
       waiting = null;
       played.push({ song: w.song.id, at: clock, done: "Link did not put the ocarina away in time" });

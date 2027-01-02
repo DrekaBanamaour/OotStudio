@@ -4,6 +4,7 @@ import { has } from "longshot";
 import game from "longshot/game";
 import items from "longshot/items";
 import log from "longshot/log";
+import player from "longshot/player";
 import audio from "longshot/audio";
 import { asked, keep, say } from "./ask.ts";
 import { Box, Canvas, Icon, Image, PauseMenu, Pressable, Text, createCanvas, createPausePage, h, mount, useState, type Draw, type Mounted, type UiNode } from "longshot/ui";
@@ -154,6 +155,7 @@ async function go(event: string | undefined, to: number, n: number, show?: strin
     for (let i = 0; i < 80; i++) {
       await rest(.25);
       const s = game.state(), t = s.timeOfDay;
+      if (player.state()?.life === 0) return "Link fell before the clock turned";
       if (i > 2 && s.mode === "play" && !s.loading && typeof t === "number" && Math.abs((t - to + 36) % 24 - 12) < .6) { const dawn = n !== today || to === DAWN; today = n; if (dawn) told?.(n); return `it is ${to}:00 of day ${n + 1}`; }
     }
     return "the clock did not turn";

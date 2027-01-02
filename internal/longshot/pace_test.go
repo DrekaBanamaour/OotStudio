@@ -39,13 +39,13 @@ func TestPace(t *testing.T) {
 
 // TestQuietSongs: each song left out has as many notes as its entry, and none of those of a project's songs.
 func TestQuietSongs(t *testing.T) {
-	s := string(quietSongs(core.GameSongs))
+	s := string(quietSongs(core.GameSongs, nil))
 	for i, n := range bookNotes {
 		if k := strings.Count(s, "MelodyScores/"+itoaT(i)+"/"); k != n {
 			t.Errorf("%s: %d notes of %d", core.GameSongs[i], k, n)
 		}
 	}
-	if s := string(quietSongs([]string{"SunSong"})); strings.Count(s, `"op"`) != 6 || !strings.Contains(s, "MelodyScores/3/") {
+	if s := string(quietSongs([]string{"SunSong"}, nil)); strings.Count(s, `"op"`) != 6 || !strings.Contains(s, "MelodyScores/3/") {
 		t.Error(s)
 	}
 }
