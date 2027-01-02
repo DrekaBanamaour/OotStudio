@@ -2,6 +2,7 @@ package longshot
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"ootstudio/internal/bntx"
@@ -37,6 +38,28 @@ func SongBookPatch(songs []*core.Song) (patch []byte, ok bool) {
 	}
 	return []byte("{\"description\": \"OOT Studio: the project's own songs\",\n \"target\": " + js(songBook) + ",\n \"ops\": [\n  " + strings.Join(ops, ",\n  ") + "\n ]}\n"), true
 }
+
+// quietSongs makes songs of the game's unknown to the ocarina: in the book each has other notes, a shrill up and down
+// that no song has and no one plays by chance. (Entries are not taken out: the game's code finds some by their place.)
+func quietSongs(off []string) []byte {
+	ops := []string{}
+	for i, n := range core.GameSongs {
+		if !slices.Contains(off, n) {
+			continue
+		}
+		for k := 0; k < bookNotes[i]; k++ {
+			p := []string{"HighD", "D"}[(k+i/9)%2]
+			if k >= 4 { // (the last ones tell them apart)
+				p = []string{"F", "A", "B"}[(i/[]int{1, 3, 1, 1}[k-4])%3]
+			}
+			ops = append(ops, fmt.Sprintf(`{"op": "set", "path": "MelodyScores/%d/MelodyScore/%d", "value": %d}`, i, k, NameHash(p)))
+		}
+	}
+	return []byte("{\"description\": \"OOT Studio: songs the project does without\",\n \"target\": " + js(songBook) + ",\n \"ops\": [\n  " + strings.Join(ops, ",\n  ") + "\n ]}\n")
+}
+
+// bookNotes is how many notes each entry of the book has.
+var bookNotes = []int{6, 6, 6, 6, 6, 6, 6, 8, 5, 6, 7, 6}
 
 // MapPicture is a map's picture as the game's file of it: big for the pause map, or the minimap's.
 func MapPicture(name string, w, h int, rgba []byte) (file string, b []byte, err error) {

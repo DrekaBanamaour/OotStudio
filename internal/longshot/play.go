@@ -28,7 +28,8 @@ type playState struct {
 	stop     context.CancelFunc
 	br       *bridge
 	addr     string
-	frozen   bool // (the scene Link is in, or was last, stops time)
+	flow     *flow // how fast time passes
+	frozen   bool  // (the scene Link is in, or was last, stops time)
 	modID    string
 	phase    string
 	detail   string
@@ -49,7 +50,7 @@ func chatter(l string) bool {
 	if !strings.HasPrefix(l, "[hos ") || strings.Contains(l, "error") {
 		return false
 	}
-	for _, k := range []string{"] vk:", "] nvn:", "] mem:", "] vi:", "] vcores:", "] cloth ", "] sleep:", "] zstd:", "] codec:", "] hid: vibration", "[trace]", "inventory probe", "system/christmas"} {
+	for _, k := range []string{"] vk:", "] nvn:", "] mem:", "] vi:", "] vcores:", "] cloth ", "] sleep:", "] zstd:", "] codec:", "] hid: vibration", "[trace]", "inventory probe", "system/christmas", "setting freeze_day_passage"} {
 		if strings.Contains(l, k) {
 			return true
 		}
@@ -548,7 +549,8 @@ func (a *Adapter) watch(ctx context.Context) {
 				continue
 			}
 			p.mu.Lock()
-			p.br, p.phase, p.applied = b, "loading", ""
+			p.br, p.phase, p.applied, p.frozen, p.flow = b, "loading", "", false, newFlow()
+			go a.slowly(ctx, b, p.flow)
 			p.mu.Unlock()
 			p.say("studio: connected to the game's control bridge")
 			continue
@@ -573,10 +575,18 @@ func (a *Adapter) watch(ctx context.Context) {
 		}
 		m, _ := v.(map[string]any)
 		ph, _ := m["phase"].(string)
+		pace, _ := m["pace"].(float64)
+		hour, ok := m["hour"].(float64)
+		if !ok {
+			hour = -1
+		}
 		sc, _ := m["scene"].(string)
 		why, _ := m["error"].(string)
 		p.mu.Lock()
 		p.phase, p.detail = ph, why
+		if p.flow != nil {
+			p.flow.see(pace, hour, time.Now())
+		}
 		if ph == "in scene" {
 			p.detail = "" // (what went wrong on the way is in game_state)
 		}
@@ -619,8 +629,12 @@ func (a *Adapter) applyEnv(ctx context.Context, br *bridge, e core.Environment) 
 			a.play.say("studio: " + k + ": " + err.Error())
 		}
 	}
-	if e.Hour != nil {
+	if e.Hour != nil || e.FreezeTime {
+		a.tools(ctx, br)
+	}
+	if e.Hour != nil { // (the choice, then the button that sets the clock to it)
 		set("clock_hour", float64(*e.Hour))
+		set("set_time", 1)
 	}
 	// (time stood still in the scene before: it goes on in this one)
 	p := &a.play

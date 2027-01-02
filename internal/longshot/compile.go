@@ -67,7 +67,8 @@ type rtSky struct {
 	*core.SkyThing
 }
 type rtDays struct {
-	Maps []string `json:"maps"`
+	Maps  []string          `json:"maps"`
+	Turns map[string]string `json:"turns,omitempty"` // the events that set the clock: by the hour, and back
 	*core.Days
 }
 
@@ -126,6 +127,8 @@ type rtSong struct {
 	Go     string   `json:"go,omitempty"`
 	Event  string   `json:"event,omitempty"`
 	Glow   string   `json:"glow,omitempty"` // the colour of its particles
+	Text   string   `json:"text,omitempty"`
+	Time   string   `json:"time,omitempty"`
 }
 
 // noteButton is the button of the game's controller that plays each note.
@@ -755,6 +758,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		Scenes []rtScene         `json:"scenes"`
 		Start  *string           `json:"start"`
 		Songs  []rtSong          `json:"songs,omitempty"`
+		Quiet  []string          `json:"quiet,omitempty"`
 		Kit    *rtKit            `json:"kit,omitempty"`
 		Gear   []rtGear          `json:"gear,omitempty"`
 		Own    map[string]string `json:"own,omitempty"`
@@ -874,8 +878,16 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		}
 		rt.Scenes = append(rt.Scenes, r)
 	}
+	turns := false
 	for _, x := range p.Songs {
-		r := rtSong{ID: x.ID, Name: x.Name, Scenes: append([]string{}, x.Scenes...), Does: x.Effect.Kind, Event: x.Effect.Event}
+		r := rtSong{ID: x.ID, Name: x.Name, Scenes: append([]string{}, x.Scenes...), Does: x.Effect.Kind, Event: x.Effect.Event, Text: x.Effect.Text, Time: x.Effect.Time}
+		if r.Time != "" {
+			if rt.Days == nil {
+				c.problem("error", "", "the song %s turns the days, and none go by in this build: days_set, and an area of the project's own", x.Name)
+				continue
+			}
+			turns = true
+		}
 		if !x.Effect.Plain {
 			r.Glow = x.Color
 			c.files[glowFile] = glow()
@@ -896,6 +908,20 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 			}
 		}
 		rt.Songs = append(rt.Songs, r)
+	}
+	if turns {
+		if err := c.turns(rt.Days, on[rt.Days.Home]); err != nil {
+			c.problem("error", "", "the songs of time: %v", err)
+		}
+	}
+	if len(p.Quiet) > 0 {
+		c.files["patches/songs-quiet.json"] = quietSongs(p.Quiet)
+		c.rep.Patches++
+		if len(rt.Songs) > 0 {
+			for _, n := range p.Quiet {
+				rt.Quiet = append(rt.Quiet, "Item_Melody_"+n)
+			}
+		}
 	}
 	rt.rtStory = c.story(p, on)
 	rt.Title = c.title(p.Title)
@@ -983,7 +1009,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		}
 	}
 	if len(c.visits) > 0 { // (it has areas of its own)
-		rt.Seen = []string{firstPlace, firstField}
+		rt.Seen = []string{firstPlace, firstField, laterHours}
 	}
 	run := warps || len(rt.Seen) > 0 || len(rt.Songs) > 0 || len(rt.Gear) > 0 || rt.any() || rt.Title != nil || len(rt.Music) > 0 || len(rt.Sky) > 0 || rt.Days != nil || len(scripts) > 0 // (a mod to share needs a script only for these)
 	if run || !release {
@@ -1006,7 +1032,7 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		}
 		extra += "runtime = \"js\"\nentry = " + js(entry) + "\nmultiplayer = \"all\"\n"
 		c.files["src/sky.ts"] = []byte("// Made by OOT Studio: nothing hangs in the sky.\nexport type SkyThing = any;\nexport const sky = (..._: unknown[]): void => {};\n")
-		c.files["src/days.ts"] = []byte("// Made by OOT Studio: the project counts no days.\nexport type Days = any;\nexport const day = (): number => 0;\nexport const days = (..._: unknown[]): void => {};\n")
+		c.files["src/days.ts"] = []byte("// Made by OOT Studio: the project counts no days.\nexport type Days = any;\nexport const day = (): number => 0;\nexport const pace = (): number => 0;\nexport const turn = async (..._: unknown[]): Promise<string> => \"the project counts no days\";\nexport const days = (..._: unknown[]): void => {};\n")
 		asks := func(l ...string) {
 			for _, x := range l {
 				if !slices.Contains(perms, x) {
@@ -1075,6 +1101,10 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 				perms = append(perms, "items.read")
 			}
 		}
+		if release && len(rt.Songs) > 0 { // (Link forgets the songs the project does without)
+			asks("items.read", "items.grant")
+		}
+
 		c.files["data/studio.json"] = []byte(js(rt) + "\n")
 	}
 	if !release {

@@ -27,13 +27,21 @@ type SongEffect struct {
 	Event string `json:"event,omitempty"` // one of the game's events, by name
 	Text  string `json:"text,omitempty"`  // shown when it is played
 	Plain bool   `json:"plain,omitempty"` // no particles around Link
+	Time  string `json:"time,omitempty"`  // of TimeTurns
 }
+
+// TimeTurns are what a song of time can do with the three days: begin them again, let them pass more slowly until it is
+// played once more, or go on to a later hour.
+var TimeTurns = []string{"back", "slow", "fast"}
+
+// GameSongs are the songs of the game itself, in the order of its book.
+var GameSongs = []string{"ZeldaLullaby", "EponaSong", "SariaSong", "SunSong", "TimeSong", "StormSong", "ForestMinuet", "FireBolero", "WaterSerenade", "SpiritRequiem", "ShadowNocturne", "LightPrelude"}
 
 // Notes are the ocarina's five, from the lowest: the button that plays each on the first game's controller.
 var Notes = []string{"a", "down", "right", "left", "up"}
 
 // SongEffects are what a song can do.
-var SongEffects = []string{"none", "warp", "heal", "event"}
+var SongEffects = []string{"none", "warp", "heal", "event", "time"}
 
 // Song finds a song by id.
 func (p *Project) Song(id string) *Song {
@@ -51,9 +59,10 @@ type songIn struct {
 	Color  *string   `json:"color" doc:"#rrggbb, its notes' colour in menus."`
 	Scenes *[]string `json:"scenes" doc:"Ids of scenes it works in; an empty list: everywhere."`
 	Effect *struct {
-		Kind  string `json:"kind" req:"1" enum:"none,warp,heal,event" doc:"warp: takes Link to a scene or a map; heal: fills his hearts; event: starts one of the game's events; none: it is only recognized."`
+		Kind  string `json:"kind" req:"1" enum:"none,warp,heal,event,time" doc:"time: turns the three days (days_set), by time; warp: takes Link to a scene or a map; heal: fills his hearts; event: starts one of the game's events; none: it is only recognized."`
 		Warp  *Warp  `json:"warp"`
 		Event string `json:"event" doc:"The game's name of the event."`
+		Time  string `json:"time" enum:"back,slow,fast" doc:"back: to the first dawn, and to the scene days_set names as home; slow: a day takes twice as long until it is played again; fast: on to an hour the player picks."`
 		Text  string `json:"text" doc:"Words shown when it is played."`
 		Plain bool   `json:"plain" doc:"No particles: else lights in the song's colour rise around Link as it is played."`
 	} `json:"effect"`
@@ -115,6 +124,14 @@ func (in *songIn) apply(t *Tx, s *Song) error {
 				return err
 			}
 			x.Warp = e.Warp
+		case "time":
+			if !has(TimeTurns, e.Time) {
+				return Errf("bad_argument", "time is one of %s", strings.Join(TimeTurns, ", "))
+			}
+			if t.P.Days == nil {
+				return Errf("bad_argument", "the project counts no days").WithHint("days_set first")
+			}
+			x.Time = e.Time
 		case "event":
 			if !eventRe.MatchString(e.Event) {
 				return Errf("bad_argument", "an event's name is 1 to 79 letters, digits and _")
@@ -130,6 +147,25 @@ func init() {
 	op("song_list", read, "The project's own ocarina songs: their notes, what each does.", func(_ context.Context, c *Call, _ none) (any, error) {
 		return c.S.View(func(t *Tx) (any, error) {
 			return map[string]any{"songs": append([]*Song{}, t.P.Songs...), "notes": Notes, "effects": SongEffects}, nil
+		})
+	})
+	op("song_game", 0, "Which of the game's own songs the project does without: those are unknown to the ocarina, and Link forgets them. Gives the whole list; an empty one has them all.", func(_ context.Context, c *Call, in struct {
+		Off []string `json:"off" req:"1" doc:"Of ZeldaLullaby, EponaSong, SariaSong, SunSong, TimeSong, StormSong, ForestMinuet, FireBolero, WaterSerenade, SpiritRequiem, ShadowNocturne, LightPrelude."`
+	}) (any, error) {
+		return c.S.Edit(c.By, "The game's own songs", func(t *Tx) (any, error) {
+			l := []string{}
+			for _, n := range GameSongs {
+				if has(in.Off, n) {
+					l = append(l, n)
+				}
+			}
+			for _, n := range in.Off {
+				if !has(GameSongs, n) {
+					return nil, Errf("bad_argument", "the game has no song %q", n).WithHint(strings.Join(GameSongs, ", "))
+				}
+			}
+			t.P.Quiet = l
+			return map[string]any{"off": l}, nil
 		})
 	})
 	op("song_create", 0, "Adds an ocarina song: 3 to 8 of the ocarina's five notes, and what playing them does. The notes are the author's own to give.", func(_ context.Context, c *Call, in songIn) (any, error) {

@@ -99,13 +99,15 @@ func TestTheLiveLink(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	go a.watch(ctx)
-	select {
-	case s := <-sets:
-		if s != "clock_hour" {
-			t.Error(s)
+	for _, want := range []string{"debug_tools", "clock_hour", "set_time"} { // (the clock is one of Longshot's cheats)
+		select {
+		case s := <-sets:
+			if s != want {
+				t.Error(s, want)
+			}
+		case <-time.After(12 * time.Second):
+			t.Fatal("the scene's hour was not set: no "+want, a.Status(), a.Live().Log(20))
 		}
-	case <-time.After(12 * time.Second):
-		t.Fatal("the scene's hour was not set", a.Status(), a.Live().Log(20))
 	}
 	if s := a.Status(); s.Phase != "in scene" || !s.Live {
 		t.Errorf("%+v", s)

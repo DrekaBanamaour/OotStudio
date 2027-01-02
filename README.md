@@ -60,6 +60,14 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.7.0
+
+- **How long a day takes** (`days_set minutes`, or under Atmosphere): 12 minutes is the game's own pace. In playtests only: the studio holds the game's clock back.
+- **Songs of time**: a song can begin the three days again, let them pass at half the pace until it is played once more, or go on to a later hour the player picks.
+- **The game's own songs can be left out** (`song_game`, or in the Songs tab): the ocarina does not know them and Link forgets them.
+- The name of a song of the project's is shown as it is played.
+- The clock no longer stops at 15:00 in a project that begins in an area of its own, and a scene's hour and "Time stands still" work in playtests.
+
 ## New in 1.6.2
 
 - The project's interface colours and its map of the world are in the game again: the game's loader had refused the file that carries both. The whole map is shown, with nothing of Hyrule's under it.

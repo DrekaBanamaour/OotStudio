@@ -677,6 +677,43 @@ func (c *compiler) sunOverHills() {
 	}
 }
 
+// turns makes the events that set the game's clock, as the Sun's Song's does: one for each quarter of the day, and one that
+// leads to the home scene at dawn.
+func (c *compiler) turns(d *rtDays, home *core.Scene) error {
+	d.Turns = map[string]string{}
+	act := func(id, actor, name, next string, params map[string]any) map[string]any {
+		m := map[string]any{"op": "action", "id": id, "actor": actor, "action": name, "params": params}
+		if next != "" {
+			m["next"] = next
+		}
+		return m
+	}
+	set := func(h int, next string) map[string]any {
+		return act("Set", "EventWorldManagerController", "EventTrigger_SetTime", next, map[string]any{"TimeHour": h, "TimeMin": 0})
+	}
+	made := func(key, name string, flow ...any) error {
+		d.Turns[key] = name
+		c.files["patches/go-"+name+".json"] = []byte(js(map[string]any{"description": "OOT Studio: the songs of time", "target": "Event/EventFlow/" + name + ".bfevfl.zs", "from": "Event/EventFlow/" + goEvent + ".bfevfl.zs",
+			"flow": append(flow, map[string]any{"op": "entry", "id": "Begin", "entry": "EntryPoint0", "to": "Set"})}) + "\n")
+		c.rep.Patches++
+		if err := c.row("EventSetting", map[string]any{"op": "add", "key": name, "from": goEvent, "set": map[string]any{"/FlowchartFileName": "Work/Event/EventFlow/" + name + ".evfc"}}); err != nil {
+			return err
+		}
+		return c.row("GameAnalyzedEventInfo", map[string]any{"op": "add", "key": name, "from": goEvent})
+	}
+	for _, h := range []int{0, 6, 12, 18} { // (an op's next is one before it)
+		if err := made(strconv.Itoa(h), fmt.Sprintf("OotStudio_Time_%02d", h), act("Rest", "EventSystemActor", "EventWait", "", map[string]any{"IsWaitEnd": true, "Frames": 2}),
+			act("People", "GameSystemActor", "EventAIScheduleNPCForceWarpToCurrentAnchor", "Rest", map[string]any{"IsWaitEnd": true}), set(h, "People")); err != nil {
+			return err
+		}
+	}
+	if home == nil || home.Zone == nil {
+		return nil
+	}
+	return made("back", "OotStudio_Time_Back", map[string]any{"op": "subflow", "id": "Go", "flowchart": goEvent, "entry": "EntryPoint0",
+		"params": map[string]any{"NextBanc": home.Map, "NextStartPos": startName, "BootEventName": "", "IsCheckAir": false, "NextStartPosAir": ""}}, set(6, "Go"))
+}
+
 // table finds one of the game's lists by its name: the file's own has the game's version in it.
 func (a *Adapter) table(name string) (string, error) {
 	x, err := a.GameIndex()

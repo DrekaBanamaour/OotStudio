@@ -55,6 +55,10 @@ const firstPlace = "IsVisitLocation.KokiriForest"
 // everywhere. In a project that begins in an area of its own he never comes there, and no time would pass.
 const firstField = "HyruleField_ArriveEntrance"
 
+// laterHours is a flag of the same story: until it is set the clock stops at 15:00. The game's files have no name for it;
+// this one is made up to have its number (0x53efe6f6), which is all the game and Longshot go by.
+const laterHours = "ClockRunsPast15_00954Bn0"
+
 // visited is the flag the game keeps for a place once Link has been there: until then its page of the map is "???". An
 // area's is set from the start: a flag of a mod's is not saved, and its map would be lost with each new game.
 func visited(m string) string { return "IsVisitLocation." + locationOf(m) }

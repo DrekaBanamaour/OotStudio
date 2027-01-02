@@ -30,6 +30,7 @@ type Project struct {
 	Meshes      []*MeshAsset `json:"meshes"`
 	DataPatches []*DataPatch `json:"dataPatches"`
 	Songs       []*Song      `json:"songs,omitempty"`
+	Quiet       []string     `json:"quietSongs,omitempty"` // the game's own songs that are not known in the project: of GameSongs
 	Scripts     []*Script    `json:"scripts,omitempty"`
 	Items       []*Item      `json:"items,omitempty"`
 	Inventory   Inventory    `json:"inventory"`
@@ -58,6 +59,9 @@ type Days struct {
 	Cards  bool     `json:"cards"` // a card at each dawn
 	Masks  []Mask   `json:"masks,omitempty"`
 	People []Person `json:"people,omitempty"`
+	// how long a day is, in real minutes; 0: as the game has it. Only a playtest has it: the studio holds the clock back
+	Minutes float64 `json:"minutes,omitempty"`
+	Home    string  `json:"home,omitempty"` // the scene a song that turns time back takes Link to
 	// pictures of the numerals the clock and the cards are written in; none: the game's title face has them
 	Numerals *Numerals `json:"numerals,omitempty"`
 }

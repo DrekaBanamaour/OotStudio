@@ -7,6 +7,7 @@ import world from "longshot/world";
 import actors from "longshot/actors";
 import camera from "longshot/camera";
 import { goScene, held, put, studio } from "./main.ts";
+import { pace } from "./days.ts";
 import { glow, holding, lights, played } from "./songs.ts";
 import { playNow, runNow, state as storyNow } from "./story.ts";
 import { press } from "longshot/input";
@@ -55,7 +56,8 @@ game.update.on(() => {
 });
 
 const calls: { [name: string]: (a: any) => unknown } = {
-  phase: () => ({ phase: studio.phase, scene: studio.scene, error: studio.error }),
+  /** `pace`: real minutes a day is to take (0: the game's own); `hour` while time goes by. */
+  phase: () => { const g = game.state(); return { phase: studio.phase, scene: studio.scene, error: studio.error, pace: pace(), hour: g.mode === "play" && !g.loading ? g.timeOfDay : null }; },
   state: () => {
     const g = game.state(), p = player.state(), me = player.actor(), c = camera.state();
     return { phase: studio.phase, scene: studio.scene, error: studio.error, mode: g.mode, map: g.map, age: g.age, hour: g.timeOfDay,

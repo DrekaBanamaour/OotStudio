@@ -42,8 +42,11 @@ func TestLongshotTakesOurBuilds(t *testing.T) {
 	for _, x := range []struct {
 		name                         string
 		songs, scripts, release, all bool
-	}{{"days", false, false, false, false}, {"plain", false, false, false, false}, {"songs", true, false, false, false}, {"scripts", false, true, false, false}, {"all", true, true, false, true},
+	}{{"days", false, false, false, false}, {"time in days", false, false, false, false}, {"plain", false, false, false, false}, {"songs", true, false, false, false}, {"scripts", false, true, false, false}, {"all", true, true, false, true},
 		{"release scripts", false, true, true, false}, {"items", false, false, false, false}, {"release items", false, false, true, false}, {"release days", false, false, true, false}, {"release", false, false, true, false}, {"release songs", true, false, true, false}} {
+		if only := os.Getenv("ONLY"); only != "" && only != x.name {
+			continue
+		}
 		p, sc, maps := sample()
 		if x.songs {
 			p.Songs = []*core.Song{{ID: "s", Name: "S", Notes: []string{"a", "up", "a"}, Effect: core.SongEffect{Kind: "heal"}}}
@@ -71,6 +74,19 @@ export default () => { game.after(0.5, () => { glow("#ff4d00"); log.info("lights
 				moon = geom.Bounds(geom.V3{1, 1, 1}).GLB()
 			}
 			_ = os.WriteFile(filepath.Join(pdir, "files", "media", "moon.glb"), moon, 0o644)
+		}
+		if x.name == "time in days" {
+			p.Days.Minutes, p.Days.Home = 18, sc[0].ID
+			p.Quiet = []string{"SunSong"}
+			p.Songs = []*core.Song{{ID: "back", Name: "Back", Notes: []string{"a", "up", "a"}, Effect: core.SongEffect{Kind: "time", Time: "back", Text: "Words."}}}
+			p.Scripts = []*core.Script{{ID: "turns", Name: "Turns", Enabled: true, Source: `import game from "longshot/game";
+import log from "longshot/log";
+import { turn, pace } from "../days.ts";
+export default () => { game.after(1, async () => {
+  log.info("pace " + pace()); log.info("slow: " + await turn("slow")); log.info("pace " + pace());
+  log.info("fast: " + await turn("fast")); log.info("back: " + await turn("back"));
+}); };
+`}}
 		}
 		if strings.Contains(x.name, "items") {
 			im := image.NewNRGBA(image.Rect(0, 0, 64, 64))
@@ -112,6 +128,31 @@ export default { "lights": { fake: true, run: async (game, assert) => {
   await game.frames(1500); const b = game.faults.map((f) => f.message).join("|") + game.logs.map((l) => l.text).join("|");
   assert.match(b, /lights 56/, b); assert.match(b, /lights after 0/, b); assert.equal(game.faults.length, 0, b);
 } } } satisfies Tests;
+`)
+		}
+		if x.name == "time in days" {
+			for _, f := range []string{"patches/go-OotStudio_Time_18.json", "patches/go-OotStudio_Time_Back.json", "patches/songs-quiet.json"} {
+				if files[f] == nil {
+					t.Errorf("no %s", f)
+				}
+			}
+			files["test/t.test.ts"] = []byte(`import type { Tests } from "longshot/testing";
+export default { "time": { fake: true, timeout: 30000, run: async (game, assert) => {
+  const map: string = MAP;
+  game.setHeld("Item_Melody_SunSong", 1);
+  game.enterMap(map, { age: "child", timeOfDay: 9 }).setPlayer({ life: 12, maxLife: 12, position: { x: 0, y: 200, z: 0 } });
+  const l = () => game.logs.map((x) => x.text).join("|") + game.faults.map((f) => f.message).join("|");
+  await game.frames(200);
+  assert.match(l(), /pace 18.*slow: time passes at half.*pace 36/, l());
+  game.input.setPad({ buttons: { b: true } }); await game.frames(8); game.input.setPad({ buttons: { b: false } }); await game.frames(150);
+  assert.match(l(), /fast: the player let it be/, l());
+  game.input.setPad({ buttons: { a: true } }); await game.frames(8); game.input.setPad({ buttons: { a: false } }); await game.frames(150);
+  assert.equal(game.events.map((e) => e.name).join(), "OotStudio_Time_Back", l());
+  game.playEvents(true); game.setState({ timeOfDay: 6 }); await game.frames(600);
+  assert.match(l(), /back: it is 6:00 of day 1/, l());
+  assert.equal(game.faults.length, 0, l());
+} } } satisfies Tests;
+const MAP = ` + js(sc[0].Map) + `;
 `)
 		}
 		if x.name == "days" {

@@ -4,6 +4,7 @@ import { has } from "longshot";
 import game from "longshot/game";
 import items from "longshot/items";
 import log from "longshot/log";
+import { pad } from "longshot/input";
 import { Box, Canvas, Icon, Image, PauseMenu, Pressable, Text, createCanvas, createPausePage, h, mount, useState, type Draw, type Mounted, type UiNode } from "longshot/ui";
 
 export interface Mask { name: string; item?: string; says?: string; where?: string }
@@ -13,7 +14,7 @@ export interface Person { name: string; where: string; says?: string; meets?: Me
 /** Pictures of the numerals, `dir` and the numeral (c for the colon), each `wide` times as wide as it is high. */
 export interface Numerals { dir: string; wide: { [c: string]: number } }
 /** `maps`: where the days go by. */
-export interface Days { maps: string[]; numerals?: Numerals; clock?: boolean; cards?: boolean; masks?: Mask[]; people?: Person[] }
+export interface Days { maps: string[]; numerals?: Numerals; clock?: boolean; cards?: boolean; masks?: Mask[]; people?: Person[]; minutes?: number; turns?: { [hour: string]: string } }
 
 const DAWN = 6, NAMES = ["First", "Second", "Final"], SHORT = ["1st", "2nd", "Final"];
 const PALE = "#f6efff", LINE = "#d6c3f5", DIM = "#a48fc9", FAINT = "#7d68a3", GOLD = "#ffd27a", ROSE = "#ff97a2", DEEP = "#150b24";
@@ -21,6 +22,11 @@ const art = (n: string): string => `art/${n}.png`;
 let today = 0, last: number | null = null;
 /** Which of the three days it is, from 0. */
 export const day = (): number => today;
+
+// ---- time turned by a song
+let minutes = 0, slow = false, turns: { [hour: string]: string } = {}, turning = false, told: ((n: number) => void) | null = null;
+/** How many real minutes a day is to take; 0: as the game has it. The studio holds its clock back to that in a playtest. */
+export const pace = (): number => slow ? (minutes || 12) * 2 : minutes;
 
 const since = (hour: number): number => (hour - DAWN + 24) % 24; // (hours from that day's dawn)
 const left = (hour: number): number => (3 - today) * 24 - since(hour);
@@ -69,6 +75,73 @@ function Card(p: { n: number; rest: number }): UiNode {
     h(Text, { style: { ...TITLE, fontSize: 108, lineHeight: 1.15, color: PALE, enter: { duration: 1.3, delay: .7, opacity: 0 } } }, `The ${NAMES[p.n]} Day`),
     h(Image, { src: art(final ? "rule-late" : "rule"), style: { size: { width: 760, height: 51 }, margin: { top: 6, bottom: 12 }, rotate: 0, enter: { duration: 1.2, delay: .35, scale: .2, opacity: 0 } } }),
     h(Box, { style: { enter: { duration: 1.1, delay: 1.5, opacity: 0 } } }, h(Say, { text: `- ${p.rest} Hours Remain -`, size: 42, color: final ? ROSE : LINE }))));
+}
+
+// ---- what a song of time asks, and does
+function Ask(p: { text: string; options: string[]; at: number }): UiNode {
+  return h(Box, { style: { ...fill, size: { width: 3840, height: 2160 }, background: "#0502098c", enter: { duration: .2, opacity: 0 } } }, h(Box, { style: { ...fill, size: { width: 1920, height: 1080 }, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" } },
+    h(Text, { style: { ...TITLE, fontSize: 46, color: PALE, textAlign: "center" } }, p.text),
+    h(Image, { src: art("rule"), style: { size: { width: 760, height: 51 }, margin: { top: 8, bottom: 18 } } }),
+    p.options.map((o, i) => h(Box, { key: o, style: { size: { width: 620, height: 64 }, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 32, background: i === p.at ? "#6b3fb0b0" : "transparent" } }, h(Text, { style: { ...TITLE, fontSize: 34, color: i === p.at ? PALE : DIM } }, o)))));
+}
+/** Which of some answers the player takes; the last of them on B. Link stands still meanwhile. */
+async function ask(text: string, options: string[]): Promise<number> {
+  let at = 0, was: { [b: string]: boolean } = { a: true, b: true }, leant = true;
+  const up = mount(h(Ask, { text, options, at }), { surface: "hud", stack: false, hideWithGame: false });
+  const held = pad.intercept((e) => { e.cancel(); });
+  try {
+    return await new Promise<number>((done) => {
+      const sub = game.frame.on(() => {
+        const s = pad.state(), b = { ...s.buttons } as unknown as { [b: string]: boolean }, hit = (k: string): boolean => !!b[k] && !was[k];
+        const y = Math.abs(s.left.y) > .5 ? -Math.sign(s.left.y) : 0, step = hit("dpadDown") ? 1 : hit("dpadUp") ? -1 : leant ? 0 : y, mode = game.state().mode;
+        leant = y !== 0;
+        if (step) { at = (at + step + options.length) % options.length; up.update(h(Ask, { text, options, at })); }
+        const end = hit("a") ? at : hit("b") || mode === "title" ? options.length - 1 : -1;
+        was = b;
+        if (end >= 0) { sub.off(); done(end); }
+      });
+    });
+  } finally {
+    up.unmount();
+    // (not before the button is up: else the game takes the press)
+    for (let i = 0; i < 20 && Object.values(pad.state().buttons).some((x) => x === true); i++) await rest(.05);
+    held.off();
+  }
+}
+const rest = (s: number): Promise<void> => new Promise((done) => { game.after(s, () => done()); });
+/** Sets the clock by an event of the project's own, in the dark; `to` the hour and `n` the day it is then. */
+async function go(event: string | undefined, to: number, n: number): Promise<string> {
+  if (!event) return "this build has no event for it";
+  turning = true;
+  const dark = mount(h(Box, { style: { ...fill, size: { width: 3840, height: 2160 }, background: "#050209", enter: { duration: .6, opacity: 0 }, exit: { duration: .8, opacity: 0 } } }), { surface: "hud", stack: false, hideWithGame: false });
+  try {
+    await rest(.8);
+    const r = await game.playEvent(event);
+    if (!r.played) return r.why ?? "the game refused it";
+    // (it is done once the clock says so, with Link in play again)
+    for (let i = 0; i < 80; i++) {
+      await rest(.25);
+      const s = game.state(), t = s.timeOfDay;
+      if (i > 2 && s.mode === "play" && !s.loading && typeof t === "number" && Math.abs((t - to + 36) % 24 - 12) < .6) { today = n; last = t; told?.(n); return `it is ${to}:00 of day ${n + 1}`; }
+    }
+    return "the clock did not turn";
+  } finally { turning = false; last = null; dark.unmount(); }
+}
+/** What a song of time does: `back`, `slow` or `fast`. */
+export async function turn(kind: string): Promise<string> {
+  if (turning) return "time is turning already";
+  const hour = game.state().timeOfDay;
+  if (typeof hour !== "number") return "the game tells no hour now";
+  if (kind === "slow") { slow = !slow; return slow ? "time passes at half its pace" : "time passes at its own pace"; }
+  if (kind === "back") return await ask("Go back to the dawn of the First Day?", ["Yes", "No"]) === 0 ? await go(turns.back ?? turns["6"], 6, 0) : "the player let it be";
+  const now = today * 24 + since(hour), list: { at: number; text: string }[] = [];
+  for (let q = Math.floor(now / 6 + 1.05) * 6; q < 72 && list.length < 4; q += 6) {
+    const n = Math.floor(q / 24), what = ["Dawn", "Noon", "Nightfall", "Midnight"][q % 24 / 6]!;
+    list.push({ at: q, text: `${what} of the ${NAMES[n]} Day` });
+  }
+  if (!list.length) return "there is no later hour to go to";
+  const q = list[await ask("Let time go on until...", [...list.map((x) => x.text), "Not now"])];
+  return q ? await go(turns[String((q.at + DAWN) % 24)], (q.at + DAWN) % 24, Math.floor(q.at / 24)) : "the player let it be";
 }
 
 // ---- pages
@@ -148,13 +221,14 @@ function Notebook(p: { people: Person[]; now: number }): UiNode {
 
 export function days(d: Days | undefined): void {
   if (!d) return;
-  numerals = d.numerals ?? null;
+  numerals = d.numerals ?? null; minutes = d.minutes ?? 0; turns = d.turns ?? {};
   let clock: Mounted | null = null, card: Mounted | null = null, drawn = -1, seen = false, stamp = 0;
   const fail = (what: string, e: unknown): void => { log.warn(`studio: ${what}: ${e}`); };
   const show = (n: number): void => {
     if (!d.cards) return;
     try { card?.unmount(); card = mount(h(Card, { n, rest: (3 - n) * 24 }), { surface: "hud", stack: false, for: 5, hideWithGame: false }); } catch (e) { fail("the day's card", e); }
   };
+  told = show;
   const page = (id: string, label: string, body: () => UiNode): void => {
     try {
       const p = createPausePage({ id, label }, { after: "items" }), up = p.mount(body() as Parameters<typeof p.mount>[0]);
@@ -175,7 +249,7 @@ export function days(d: Days | undefined): void {
         else fail(m.name, "the game did not take it");
       } catch (e) { fail(m.name || "the mask", e); }
     }
-    if (here && hour !== null && !s.loading) {
+    if (here && hour !== null && !s.loading && !turning) {
       // (a dawn is the hour passing six by itself; a song that turns the hour back far is none)
       if (last !== null && last < DAWN && hour >= DAWN && hour - last < 4) { today = (today + 1) % 3; show(today); }
       last = hour;
