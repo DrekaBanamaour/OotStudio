@@ -52,6 +52,9 @@ var liveTS []byte
 //go:embed runtime/pass.ts
 var passTS []byte
 
+//go:embed runtime/film.ts
+var filmTS []byte
+
 //go:embed runtime/sky.ts
 var skyTS []byte
 
@@ -1099,6 +1102,11 @@ func compile(p *core.Project, scenes []*core.Scene, projectDir string, maps map[
 		}
 		if rt.any() || !release {
 			c.files["src/story.ts"] = storyTS
+			c.files["src/film.ts"] = []byte("// Made by OOT Studio: no cutscene is a film from Blender.\nexport class Reel { static open(..._: unknown[]): Promise<any> { return Promise.reject(new Error(\"no film\")); } }\n")
+			if !release || slices.ContainsFunc(rt.Cutscenes, func(x rtCutscene) bool { return x.Reel != "" }) {
+				c.files["src/film.ts"] = filmTS
+				asks("gfx.world", "actors.pose")
+			}
 			for _, x := range storyAsks {
 				if !slices.Contains(perms, x) && (x != "items.read" && x != "items.grant" && x != "actors.spawn" || release) {
 					perms = append(perms, x)
@@ -1173,7 +1181,7 @@ func writeMod(dir string, files map[string][]byte) (changed bool, err error) {
 		return false, err
 	}
 	live := func(f string) bool {
-		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/pass.ts" || f == "src/days.ts" || f == "src/ask.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
+		return f == "data/studio.json" || f == "src/main.ts" || f == "src/songs.ts" || f == "src/gear.ts" || f == "src/story.ts" || f == "src/film.ts" || strings.HasPrefix(f, "films/") || f == "src/title.ts" || f == "src/music.ts" || f == "src/sky.ts" || f == "src/pass.ts" || f == "src/days.ts" || f == "src/ask.ts" || f == "src/live.ts" || f == "src/entry.ts" || strings.HasPrefix(f, "src/user/") || f == mark
 	}
 	err = filepath.WalkDir(dir, func(f string, d os.DirEntry, e error) error {
 		if e != nil || d.IsDir() {

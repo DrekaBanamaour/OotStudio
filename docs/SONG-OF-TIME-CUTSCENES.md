@@ -15,7 +15,7 @@ Read this whole file before the first change. The parts marked **Rule** are not 
 ## 1. What you are working with
 
 - **OOT Studio** is an editor for the Ocarina of Time remake on Longshot. The project is called **Majora's Mask** (folder `kokiri-forest`); its first area is **Termina Field** (scene `termina-field`).
-- It needs **OOT Studio 1.8.0 or later**. `around` for a cutscene, and `cutscene` for a song, are new in it.
+- It needs **OOT Studio 1.9.0 or later**: films from Blender (section 5a) are new in it.
 - The studio has an MCP server. Everything in the editor can be done through its tools, and everything you do can be undone there.
 - The cutscene is played by the project's mod in the running game: a camera on a timeline, and cues. It is not one of the game's own event films.
 
@@ -46,7 +46,7 @@ Check the path of the program first, and correct it if the file is somewhere els
 
 Then, in this order:
 
-1. `studio_status`. It tells the version, the open project and whether a playtest runs. Stop if the version is below 1.8.0 and say so.
+1. `studio_status`. It tells the version, the open project and whether a playtest runs. Stop if the version is below 1.9.0 and say so.
 2. `scene_get` with `{"scene": "termina-field"}`. Note its `spawn`: the position, and `yaw`.
 3. `cutscene_list`. It shows what exists, and the kinds of cue.
 4. `song_list`. Note the ids and the `effect` of the three songs.
@@ -162,7 +162,44 @@ Each has `t` and `kind`.
 | `spawn` | `actor`, `at` | Avoid it: what it spawns stays behind |
 | `title`, `text`, `flag` | | **Do not use them.** Words in these scenes belong to the game's own window |
 
-Limits: 0.5 to 600 seconds, 200 camera keys. A cue must be within the length.
+Limits: 0.5 to 600 seconds, 5000 camera keys. A cue must be within the length.
+
+---
+
+## 5a. Films from Blender: when keys and cues are not enough
+
+Camera keys and cues cannot lift Link off the ground, bend his body, or show things that are not in the game's area. A **film** can. It is animated in Blender, and the game plays it frame by frame.
+
+| In a film | How |
+| --- | --- |
+| The camera | The scene's camera, with its lens and tilt. Cameras bound to timeline markers are cuts |
+| Link | The armature of `Young_Link.glb`. Its bones and its object may do anything: float, spin, reach, curl up. The game shows its own Link in that pose |
+| Any other object | Each mesh, text, curve or instance moves, turns, grows or shrinks evenly, and fades |
+| The world out of sight | `scene["oot_void"] = "#101830"`: everything is in front of one colour, and a wall or a hill near Link is no matter |
+| Sound | `scene["oot_sound"] = "C:/.../sound.ogg"` |
+| Shakes and flashes | Timeline markers: `shake 0.5 1.2`, `fade out 0.15 #d8c8ff`, `fade in 0.6` |
+
+The way:
+
+1. `cutscene_addon` writes the add-on, one Python file, and answers with where it is and a guide. **Read the guide.** In Blender, run that file, or install it from disk.
+2. Set the scene out. Metres; **the world's origin is the ground under Link's feet, and he faces -Y**. Put everything of the film in a collection named `Film`, or all that renders is taken along. The frame range and rate are the film's; 30 a second is plenty.
+3. `oot_film.bake("C:/.../name.ootfilm")`, or the *OOT Studio* page beside the 3D view. Read the notes it answers with.
+4. `cutscene_import` with that file. It makes a cutscene that plays wherever Link stands. Give `cutscene` with an id to put a newer film in the place of an older one; the song that names it stays as it is.
+5. Link the song (section 8).
+
+What to keep in mind:
+
+- All things together have at most **200,000 triangles, and every instance counts**. 60 rupees of 1,500 triangles are 90,000. Decimate what is small in the picture.
+- Materials need picture textures. A procedural one (a swirl, a glow) has to be baked to a picture, up to 2048 pixels a side. Something that glows needs **emission**: the game's lights do not reach these things, they get one light from above.
+- A swirling tunnel is a mesh seen from inside with an emission picture on it, turned about its own axis. Two of them, one in the other, turned at different speeds, with a little transparency, give depth.
+- At most 64 of Link's bones are posed at once: body, then face, then fingers, then hair and cloth. His sword and shield are the game's and follow him: do not put them in the film again.
+- All pictures have to fit in 64 MB of memory together, unpacked; the add-on makes them smaller until they do and says so. Take only what is seen, and share materials.
+- Shape keys do not play. A mesh on an armature is cut in stiff parts.
+- If any of it is one of the game's own models or textures, set `scene["oot_of_game"] = True`.
+- **Rule: the game's own models stay on this PC**: not in the repository, not in an answer.
+- The studio's viewport does not show a film. Judge it in Blender; the user judges it in the game.
+
+With a void, section 4's rule to stay within 6 m of Link does not hold. Without one, it does.
 
 ---
 

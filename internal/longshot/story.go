@@ -64,6 +64,7 @@ type rtStep struct {
 	*core.Step
 	Go   string `json:"go,omitempty"`   // a warp's event
 	Talk string `json:"talk,omitempty"` // the event that says a text in the game's own window
+	Own  bool   `json:"own,omitempty"`  // it comes with a cutscene's film
 }
 
 type rtFrom struct {
@@ -75,6 +76,7 @@ type rtCutscene struct {
 	From *rtFrom `json:"from,omitempty"` // it plays wherever Link stands: where its points have him stand
 	*core.Cutscene
 	Cues []rtStep `json:"cues"`
+	Reel string   `json:"reel,omitempty"` // the film's tracks, as film.ts reads them
 }
 
 type rtEvent struct {
@@ -196,7 +198,14 @@ func (c *compiler) story(p *core.Project, on map[string]*core.Scene) *rtStory {
 			c.problem("warning", "", "%s plays in a scene that is not built: left out", whose)
 			continue
 		}
-		if len(x.Keys) == 0 {
+		reel, own := "", []*core.Step(nil)
+		if x.Film != "" {
+			var err error
+			if reel, own, err = c.reel(x); err != nil {
+				c.problem("error", "", "%s: its film: %v", whose, err)
+				continue
+			}
+		} else if len(x.Keys) == 0 {
 			c.problem("warning", "", "%s has no camera key: it is seen from the game's own camera", whose)
 		}
 		var from *rtFrom
@@ -204,7 +213,7 @@ func (c *compiler) story(p *core.Project, on map[string]*core.Scene) *rtStory {
 			s := on[x.Scene].Spawn
 			from = &rtFrom{s.Position, s.Yaw}
 		}
-		out.Cutscenes = append(out.Cutscenes, rtCutscene{from, x, steps(whose, x.Scene, x.Cues)})
+		out.Cutscenes = append(out.Cutscenes, rtCutscene{from, x, withOwn(steps(whose, x.Scene, x.Cues), own), reel})
 	}
 	for _, e := range p.Events {
 		if e.Off {

@@ -42,7 +42,7 @@ func TestLongshotTakesOurBuilds(t *testing.T) {
 	for _, x := range []struct {
 		name                         string
 		songs, scripts, release, all bool
-	}{{"days", false, false, false, false}, {"time in days", false, false, false, false}, {"plain", false, false, false, false}, {"songs", true, false, false, false}, {"scripts", false, true, false, false}, {"all", true, true, false, true},
+	}{{"days", false, false, false, false}, {"time in days", false, false, false, false}, {"film", false, false, false, false}, {"plain", false, false, false, false}, {"songs", true, false, false, false}, {"scripts", false, true, false, false}, {"all", true, true, false, true},
 		{"release scripts", false, true, true, false}, {"items", false, false, false, false}, {"release items", false, false, true, false}, {"release days", false, false, true, false}, {"release", false, false, true, false}, {"release songs", true, false, true, false}} {
 		if only := os.Getenv("ONLY"); only != "" && only != x.name {
 			continue
@@ -89,6 +89,19 @@ export default () => { game.after(1, async () => {
 }); };
 `}}
 		}
+		if x.name == "film" {
+			if os.Getenv("LINK_MODEL") == "" { // (the game's own, not in the repository)
+				continue
+			}
+			b, _ := os.ReadFile("../film/testdata/shapes.ootfilm")
+			_ = os.MkdirAll(filepath.Join(pdir, "files", "media"), 0o755)
+			_ = os.WriteFile(filepath.Join(pdir, "files", "media", "shapes.ootfilm"), b, 0o644)
+			p.Cutscenes = []*core.Cutscene{{ID: "film", Name: "Film", Scene: sc[0].ID, Length: 1, Around: true, Film: "media/shapes.ootfilm", Keys: []core.CamKey{}, Cues: []*core.Step{{T: .5, Kind: "title", Text: "Time", For: .2}}}}
+			p.Scripts = []*core.Script{{ID: "plays", Name: "Plays", Enabled: true, Source: `import game from "longshot/game";
+import { film } from "../story.ts";
+export default () => { game.after(1, () => film("film")); };
+`}}
+		}
 		if strings.Contains(x.name, "items") {
 			im := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 			f, _ := os.Create(filepath.Join(pdir, "i.png"))
@@ -109,6 +122,7 @@ export default () => { game.after(1, async () => {
 		ask.worn = func(n string) (*wornLook, error) {
 			return &wornLook{Model: n + "." + n, Shapes: []shape{{Name: "Body__Mt_Body_" + n, Material: "Mt_Body_" + n, Vertices: 900}, {Name: "Grip__Mt_Grip", Material: "Mt_Grip", Vertices: 20}}, Textures: map[string]bool{"Mt_Body_" + n + "_Alb": true, "Mt_Body_" + n + "_Nrm": true}}, nil
 		}
+		ask.raw = func(string) ([]byte, error) { return os.ReadFile(os.Getenv("LINK_MODEL")) }
 		ask.slots = func() (map[string]string, error) {
 			return map[string]string{"Item_Boomerang": "ItemArray", "Item_DinFire": "ItemArray", "Weapon_Sword_Kokiri": "EquipmentArray", "Armor_Adult_Goron": "EquipmentArray"}, nil
 		}
@@ -129,6 +143,31 @@ export default { "lights": { fake: true, run: async (game, assert) => {
   await game.frames(1500); const b = game.faults.map((f) => f.message).join("|") + game.logs.map((l) => l.text).join("|");
   assert.match(b, /lights 56/, b); assert.match(b, /lights after 0/, b); assert.equal(game.faults.length, 0, b);
 } } } satisfies Tests;
+`)
+		}
+		if x.name == "film" {
+			files["test/t.test.ts"] = []byte(`import type { Tests } from "longshot/testing";
+export default { "film": { fake: true, timeout: 30000, run: async (game, assert) => {
+  const map: string = MAP;
+  game.enterMap(map, { age: "child" }).setPlayer({ life: 12, maxLife: 12, position: { x: 10, y: 200, z: 5 } });
+  const l = () => game.logs.map((x) => x.text).join("|") + game.faults.map((f) => f.message).join("|");
+  let most = 0, high = 0, seen = "", view = "";
+  for (let i = 0; i < 900 && !/Film ends/.test(l()); i++) {
+    await game.frames(1);
+    const s = game.gfx.world.shapes.filter((x) => x.kind === "model");
+    if (s.length > most) most = s.length;
+    const y = Math.max(0, ...s.map((x) => x.a.y)); if (y > high) { high = y; seen = JSON.stringify(s.map((x) => [x.a, x.rotation, x.scale, x.color.toString(16)])); }
+  }
+  assert.match(l(), /Film starts.*Film ends/, l());
+  assert.equal(most, 6, l() + seen);
+  assert.ok(high > 500 && high < 510, high + seen); // (a void has the film high over the land)
+  assert.ok(Math.abs((game.player()?.position?.y ?? 0) - 200) < 1, "back at " + game.player()?.position?.y);
+  await game.frames(5);
+  assert.equal(game.gfx.world.shapes.filter((x) => x.kind === "model").length, 0);
+  assert.equal(game.faults.length, 0, l()); assert.ok(!/warn|failed|could not/.test(l()), l() + seen);
+  if (SEEN) assert.ok(false, seen + l() + JSON.stringify(Object.keys(game)));
+} } } satisfies Tests;
+const SEEN = false, MAP = ` + js(sc[0].Map) + `;
 `)
 		}
 		if x.name == "time in days" {

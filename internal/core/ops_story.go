@@ -1,7 +1,10 @@
 package core
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"ootstudio/internal/film"
 	"ootstudio/internal/geom"
 )
 
@@ -25,6 +29,8 @@ type Cutscene struct {
 	NoSkip bool     `json:"noSkip,omitempty"`
 	// it plays wherever Link stands: its points are as if he stood at its scene's spawn, and are turned to where he is
 	Around bool `json:"around,omitempty"`
+	// what was animated in Blender: the camera, Link's body and things, frame by frame (an .ootfilm in files/media)
+	Film string `json:"film,omitempty"`
 }
 
 // CamKey is where the camera is at a time.
@@ -369,8 +375,8 @@ func (x *Cutscene) check(t *Tx) error {
 	if x.Length < 0.5 || x.Length > 600 {
 		return Errf("bad_argument", "a cutscene lasts 0.5 to 600 seconds")
 	}
-	if len(x.Keys) > 200 {
-		return Errf("limit", "at most 200 camera keys")
+	if len(x.Keys) > 5000 {
+		return Errf("limit", "at most 5000 camera keys")
 	}
 	for i := range x.Keys {
 		k := &x.Keys[i]
@@ -537,6 +543,83 @@ func init() {
 			t.P.Cutscenes = append(t.P.Cutscenes, x)
 			return x, nil
 		})
+	})
+	op("cutscene_import", 0, "Makes a cutscene of an animation made in Blender, or puts a new one in a cutscene's place: the camera, Link's whole body, and any number of other things that move, turn, grow and fade. Give the .ootfilm the studio's Blender add-on wrote (cutscene_addon). It plays wherever Link stands, and a film with a void has the world out of sight. Cues of the studio's own (texts, titles, flags) can be added to it with cutscene_update.", func(_ context.Context, c *Call, in struct {
+		File     string `json:"file" req:"1" doc:"The .ootfilm on this PC."`
+		Cutscene string `json:"cutscene" doc:"The cutscene that gets it; a new one when left out."`
+		Name     string `json:"name" doc:"The new cutscene's name; the film's own when left out."`
+		Scene    string `json:"scene" doc:"The scene it is kept with; the open one when left out."`
+	}) (any, error) {
+		if strings.ToLower(filepath.Ext(in.File)) != ".ootfilm" {
+			return nil, Errf("bad_argument", "give an .ootfilm").WithHint("cutscene_addon gives the Blender add-on that writes them")
+		}
+		b, err := os.ReadFile(in.File)
+		if err != nil {
+			return nil, Errf("not_found", "%v", err)
+		}
+		f, err := film.Read(b)
+		if err != nil {
+			return nil, Errf("bad_argument", "%s: %v", filepath.Base(in.File), err)
+		}
+		dir := c.S.Dir()
+		if dir == "" {
+			return nil, Errf("no_project", "open a project first")
+		}
+		sum := sha256.Sum256(b)
+		n := Slug(strings.TrimSuffix(filepath.Base(in.File), filepath.Ext(in.File)))
+		n = fmt.Sprintf("media/%s-%x.ootfilm", n[:min(len(n), 50)], sum[:4]) // (undo finds the one before)
+		to := filepath.Join(dir, "files", filepath.FromSlash(n))
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(to, b, 0o644); err != nil {
+			return nil, err
+		}
+		return c.S.Edit(c.By, "Import a film from Blender", func(t *Tx) (any, error) {
+			x := t.P.Cutscene(in.Cutscene)
+			if in.Cutscene != "" && x == nil {
+				return nil, Errf("not_found", "no cutscene %s", in.Cutscene)
+			}
+			if x == nil {
+				if len(t.P.Cutscenes) >= 200 {
+					return nil, Errf("limit", "a project has at most 200 cutscenes")
+				}
+				x = &Cutscene{Name: in.Name, Scene: in.Scene, Keys: []CamKey{}, Cues: []*Step{}, Around: true}
+				if x.Name == "" {
+					x.Name = cmp.Or(f.Name, "Film")
+				}
+				if x.Scene == "" {
+					if s, err := t.Scene(""); err == nil {
+						x.Scene = s.ID
+					}
+				}
+				x.ID = free(x.Name, func(id string) bool { return t.P.Cutscene(id) != nil })
+				t.P.Cutscenes = append(t.P.Cutscenes, x)
+			}
+			if f.Camera {
+				x.Keys = []CamKey{} // (the film's camera goes before them)
+			}
+			x.Film, x.Length = n, max(0.5, f.Length())
+			x.Cues = slices.DeleteFunc(slices.Clone(x.Cues), func(s *Step) bool { return s.T > x.Length })
+			if err := x.check(t); err != nil {
+				return nil, err
+			}
+			return map[string]any{"cutscene": x, "film": map[string]any{"seconds": f.Length(), "fps": f.Fps, "camera": f.Camera, "link": f.Link, "things": len(f.Things), "void": f.Void, "sound": f.Sound != "", "cues": f.Cues}, "notes": f.Notes}, nil
+		})
+	})
+	op("cutscene_addon", 0, "Writes the studio's Blender add-on (one Python file) and says where it is. In Blender, install it from disk or run it as a script: it adds an OOT Studio page beside the 3D view, and the function oot_film.bake(path) for scripts. It writes the .ootfilm that cutscene_import takes. The answer says how a scene is set out for it.", func(_ context.Context, c *Call, _ struct{}) (any, error) {
+		d, err := os.UserCacheDir()
+		if err != nil {
+			return nil, err
+		}
+		to := filepath.Join(d, "OOT Studio", "oot_film.py")
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(to, film.Addon, 0o644); err != nil {
+			return nil, err
+		}
+		return map[string]any{"addon": to, "guide": film.Guide()}, nil
 	})
 	op("cutscene_update", 0, "Changes a cutscene. Give only what changes; keys and cues are given whole.", func(_ context.Context, c *Call, in struct {
 		Cutscene string `json:"cutscene" req:"1"`

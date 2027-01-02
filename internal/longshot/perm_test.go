@@ -18,6 +18,7 @@ var needs = map[string]string{
 	"items.grant": "items.grant", "items.held": "items.read", "pad.state": "input.read", "press": "input.write", "items.equipmentChanged": "items.read", "content.model": "content.add", "content.changeActor": "content.add", "content.text": "content.add", "rules.damageDealt": "state.write", "rules.damageTaken": "state.write", "gfx.world": "gfx.world",
 	"content.actor": "content.add", "content.alias": "content.add", "content.place": "content.add", "content.prop": "content.add", "content.item": "content.add",
 	"content.sound": "content.add", "content.messages": "content.add", "content.patch": "content.patch", "pad.intercept": "input.write", "actors.setAnimationRules": "actors.animate", "actors.clearAnimationRules": "", "actors.letGo": "", "actors.play": "actors.animate", "actors.direct": "actors.animate", "actors.info": "actors.read", "actors.despawn": "actors.remove", "game.skipPrompt": "camera.write", "camera.override": "camera.write", "actors.died": "actors.read", "items.granted": "items.read", "actors.setPosition": "actors.write",
+	"gfx.model": "gfx.world", "files.bytes": "", "actors.setPose": "actors.pose", "actors.clearPose": "", "player.resetAirPeak": "state.write",
 	"files.json": "", "files.textSync": "", "game.frame": "", "game.flags": "state.read", "log.info": "", "log.warn": "",
 }
 

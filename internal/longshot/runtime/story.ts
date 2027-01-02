@@ -11,15 +11,16 @@ import audio from "longshot/audio";
 import storage from "longshot/storage";
 import log from "longshot/log";
 import { pad } from "longshot/input";
+import { Reel } from "./film.ts";
 import { Box, Text, h, hideGameHud, mount, notify, showActionPrompt, type Mounted, type UiNode } from "longshot/ui";
 
 type V3 = readonly [number, number, number];
 interface Option { text: string; event?: string; flag?: string }
 export interface Step { t?: number; kind: string; for?: number; text?: string; speaker?: string; box?: string; options?: Option[]; who?: string; at?: V3; face?: number; play?: string;
   color?: string; in?: boolean; file?: string; volume?: number; strength?: number; flag?: string; value?: number; item?: string; count?: number; actor?: string;
-  warp?: { scene?: string; map?: string }; event?: string; cutscene?: string; go?: string; talk?: string }
+  warp?: { scene?: string; map?: string }; event?: string; cutscene?: string; go?: string; talk?: string; own?: boolean }
 export interface Key { t: number; eye: V3; look: V3; fov: number; roll?: number; cut?: boolean }
-export interface Cutscene { id: string; name: string; scene: string; length: number; keys: Key[]; cues: Step[]; noBars?: boolean; noSkip?: boolean; from?: { at: V3; yaw: number } }
+export interface Cutscene { id: string; name: string; scene: string; length: number; keys: Key[]; cues: Step[]; noBars?: boolean; noSkip?: boolean; film?: string; reel?: string; from?: { at: V3; yaw: number } }
 interface On { kind: string; object?: string; objects?: string[]; actor?: string; count?: number; flag?: string; item?: string; song?: string; range?: number; prompt?: string; delay?: number }
 interface If { kind: string; flag?: string; item?: string; value?: number; age?: string; from?: number; to?: number; not?: boolean }
 export interface StoryEvent { id: string; name: string; scene?: string; on: On; if?: If[]; repeat: string; free?: boolean; do: Step[] }
@@ -363,11 +364,18 @@ export async function play(c0: Cutscene, from = 0, soon?: () => void): Promise<v
   let view: CameraOverride | null = null, hud: Handle | null = null, skip: ReturnType<typeof game.skipPrompt> | null = null, skipped = false;
   let t = from, next = 0, held = 0, open = 0;
   still(true);
+  let reel: Reel | null = null;
+  if (c.reel) {
+    // (the film's origin is where Link stands, and its front is his)
+    const p = player.state()?.position, here = (): { at: [number, number, number]; yaw: number } => ({ at: p ? [p.x, p.y, p.z] : [0, 0, 0], yaw: player.actor()?.rotation?.yaw ?? 0 });
+    try { reel = await Reel.open(c.reel, here, host!.put); } catch (e) { log.warn(`studio: ${c.name}: its film could not be read: ${e}`); still(false); return; }
+  }
+  const filmed = (at: number): ReturnType<typeof viewAt> => { const v = reel?.step(at); return v ?? viewAt(c.keys, at); };
   const me = { id: c.id, t };
   showing = me; skipping = false;
   while (next < c.cues.length && (c.cues[next]!.t ?? 0) < from) next++;
   try {
-    if (c.keys.length) { const k = viewAt(c.keys, t)!; view = camera.override({ fov: k.fov, blendSeconds: from || c.keys[0]!.cut ? 0 : 0.7 }); view.setPosition(point(k.eye)); view.setTarget(point(k.look)); }
+    if (c.keys.length || reel?.camera) { const k = filmed(t)!; view = camera.override({ fov: k.fov, blendSeconds: from || reel || c.keys[0]!.cut ? 0 : 0.7 }); view.setPosition(point(k.eye)); view.setTarget(point(k.look)); }
     try { hud = hideGameHud(); } catch { /* (this build keeps it) */ }
     if (!c.noBars) ui.bars = true;
     if (!c.noSkip && has("game.skipPrompt")) { try { skip = game.skipPrompt(); skip.skipped.on(() => { skipped = true; }); } catch { skip = null; } }
@@ -383,13 +391,13 @@ export async function play(c0: Cutscene, from = 0, soon?: () => void): Promise<v
       me.t = t;
       if (soon && t >= c.length - 0.65) { soon(); soon = undefined; }
       while (next < c.cues.length && (c.cues[next]!.t ?? 0) <= t && !held) cue(c.cues[next++]!, false);
-      const k = view && viewAt(c.keys, Math.min(t, c.length));
-      if (k) {
+      const k = filmed(Math.min(t, c.length));
+      if (k && view) {
         let { eye, look } = k;
         if (shake && shake.left > 0) { const p = shake.power * 0.12 * shake.left / shake.all, j = () => (Math.random() - 0.5) * p; const o: V3 = [j(), j(), j()]; eye = [eye[0] + o[0], eye[1] + o[1], eye[2] + o[2]]; look = [look[0] + o[0], look[1] + o[1], look[2] + o[2]]; }
         if (Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]) < 0.02) look = [look[0], look[1], look[2] + 0.05];
-        view!.setPosition(point(eye)); view!.setTarget(point(look)); view!.setFov(Math.max(5, Math.min(140, k.fov)));
-        if (has("camera.override.roll")) view!.setRoll(k.roll);
+        view.setPosition(point(eye)); view.setTarget(point(look)); view.setFov(Math.max(5, Math.min(140, k.fov)));
+        if (has("camera.override.roll")) view.setRoll(k.roll);
       }
       return t >= c.length && !held;
     });
@@ -403,7 +411,7 @@ export async function play(c0: Cutscene, from = 0, soon?: () => void): Promise<v
     }
   } finally {
     skipping = false; shake = null; showing = null;
-    wipe(); letGo();
+    reel?.end(); wipe(); letGo();
     for (const x of [view, hud, skip]) { try { x?.release(); } catch { /* (given back already) */ } }
     still(false);
     log.info(`studio: the cutscene ${c.name} ends`);
@@ -530,6 +538,11 @@ function load(d: Partial<Data>): void {
 // ---- what the studio asks of it while it plays ----
 export function playNow(c: Cutscene, from: number): { playing: string } {
   if (busy || showing) throw new Error(`${showing ? "a cutscene" : "an event"} is under way: wait for its end`);
+  if (c.film) { // (its tracks and models are files of the build)
+    const built = cutscenes.find((x) => x.id === c.id && x.film === c.film && x.reel);
+    if (!built) throw new Error("its film from Blender is newer than the running game: apply the changes to the playtest first");
+    c = { ...c, reel: built.reel!, cues: [...c.cues, ...built.cues.filter((s) => s.own)].sort((a, b) => (a.t ?? 0) - (b.t ?? 0)) };
+  }
   busy = "studio";
   void play(c, from).catch((e) => log.warn(`studio: ${e}`)).finally(() => { busy = null; });
   return { playing: c.id };

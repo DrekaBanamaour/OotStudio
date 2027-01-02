@@ -60,6 +60,16 @@ a whole is therefore under the GPL too, should you give it to others.
 
 `build.sh`, on Linux, builds the studio with its native window; it says what it needs. GitHub runs it on every push to `main`, and publishes the program when `version` in `main.go` is a new one.
 
+## New in 1.9.0
+
+- **Films from Blender.** Animate the camera, Link's whole body and anything else in Blender, export one `.ootfilm` with the studio's
+  add-on, and it is a cutscene: Link may fly and take any pose, models of your own move, turn, grow and fade, and a *void* puts the
+  world out of sight. `cutscene_addon` writes the add-on and says how to set a scene out, `cutscene_import` takes the film, and
+  the Cutscenes tab has a button for it.
+- A cutscene may have 5000 camera keys (200 before).
+- State: the poses were held against Blender's for all 309 of Link's bones, and a film ran in Longshot's own script engine over its
+  fake game. **Not yet seen in the game.**
+
 ## New in 1.8.0
 
 - **Songs ask in the game's own text window**, in the look's colours, with its own Yes and No. A song's `text` is said there too; `{red:word}` is in the colour the game gives the words that matter.
